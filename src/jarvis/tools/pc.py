@@ -4,9 +4,9 @@ import ctypes
 import difflib
 import json
 import os
+import re
 import subprocess
 import webbrowser
-from functools import lru_cache
 from pathlib import Path
 
 import psutil
@@ -17,21 +17,26 @@ from . import CONFIRM, tool
 CREATE_NO_WINDOW = 0x08000000
 
 
-@lru_cache(maxsize=1)
+_apps: dict[str, str] = {}
+
+
 def start_apps() -> dict[str, str]:
-    """Start menu entries (desktop and Store apps): lowercase name -> AppID."""
-    out = subprocess.run(
-        ["powershell", "-NoProfile", "-Command", "Get-StartApps | ConvertTo-Json -Compress"],
-        capture_output=True, text=True, encoding="utf-8", creationflags=CREATE_NO_WINDOW,
-    ).stdout
-    return {a["Name"].lower(): a["AppID"] for a in json.loads(out or "[]")}
+    """Start menu entries (desktop and Store apps): lowercase name -> AppID. Cached once it's non-empty."""
+    if not _apps:
+        # PowerShell 5 writes in the console code page unless told otherwise; one odd character in an
+        # app name used to break the whole list.
+        cmd = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-StartApps | ConvertTo-Json -Compress"
+        out = subprocess.run(["powershell", "-NoProfile", "-Command", cmd], capture_output=True,
+                             encoding="utf-8", errors="replace", creationflags=CREATE_NO_WINDOW).stdout
+        _apps.update({a["Name"].lower(): a["AppID"] for a in json.loads(out or "[]")})
+    return _apps
 
 
 def _best(name: str, choices, cutoff=0.6) -> str | None:
     name = name.lower().strip()
     if name in choices:
         return name
-    starts = [c for c in choices if c.startswith(name)]
+    starts = [c for c in choices if c.startswith(name)] or [c for c in choices if f" {name}" in f" {c}"]
     if starts:
         return min(starts, key=len)
     close = difflib.get_close_matches(name, choices, n=1, cutoff=cutoff)
@@ -48,10 +53,14 @@ def open_app(name: str) -> str:
     target = CFG.get("apps", {}).get(name.lower().strip(), name)
     apps = start_apps()
     match = _best(target, apps)
-    if not match:
-        return f"No app called {name} found."
-    subprocess.Popen(["explorer.exe", f"shell:AppsFolder\\{apps[match]}"])
-    return f"Opened {match}."
+    if match:
+        subprocess.Popen(["explorer.exe", f"shell:AppsFolder\\{apps[match]}"])
+        return f"Opened {match}."
+    # Not in the Start menu: let Windows try the name itself (App Paths knows chrome, brave, msedge, ...).
+    exe = re.sub(r"[^a-z0-9.]", "", name.lower())
+    if exe and subprocess.run(["cmd", "/c", "start", "", exe], creationflags=CREATE_NO_WINDOW).returncode == 0:
+        return f"Opened {name}."
+    return f"No app called {name} found."
 
 
 def _known_folders() -> dict[str, Path]:

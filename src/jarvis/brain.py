@@ -20,7 +20,17 @@ YES = re.compile(r"^(confirm(ed)?|yes|yeah|yep|do it|go ahead|please do)\b", re.
 NO = re.compile(r"^(no|nope|cancel|don'?t|never ?mind|stop)\b", re.I)
 ASK_CLAUDE = re.compile(r"^(?:please\s+)?(?:ask|tell|get)\s+claude(?:\s+to)?[\s,:]+(.+)", re.I | re.S)
 BRIEFING = re.compile(r"^(good morning|morning|brief me|(give me )?(my|the) (morning )?briefing)\b", re.I)
-WAKE_PREFIX = re.compile(r"^\W*(hey|hi|okay|ok)?[\s,]*jarvis\W*", re.I)
+# Questions about a changing world. The small model answers these from stale memory (it said the latest
+# iPhone is the 16), so Jarvis searches before the model answers.
+CURRENT = re.compile(r"\b(latest|newest|current(ly)?|recent(ly)?|right now|these days|this (year|season|month)|"
+                     r"last (match|game|final|season|election|world cup)|who (won|is (the|now)|are the|runs)|"
+                     r"price of|how much (is|are|does) (a |an |the )?\w+ (cost|worth)|news|score|stock|"
+                     r"release date|released|came out|president|prime minister|ceo of)\b", re.I)
+PERSONAL = re.compile(r"\b(my|me|i|mine|jarvis'?s?)\b|\b(task|reminder|timer|email|mail|note|battery|volume)s?\b", re.I)
+NO_IDEA = re.compile(r"real[- ]time|up[- ]to[- ]date information|don'?t have (access|current|the latest)|"
+                     r"(as of|since) my (last|knowledge|training)|knowledge cutoff|i recommend checking|"
+                     r"latest public data|i (can'?t|cannot) (browse|confirm|verify)", re.I)
+WAKE_PREFIX =re.compile(r"^\W*(hey|hi|okay|ok)?[\s,]*jarvis\W*", re.I)
 
 
 def sirify(sentence: str) -> str:
@@ -31,11 +41,14 @@ def sirify(sentence: str) -> str:
     return s
 
 
-def clean_reply(text: str) -> str:
+def clean_reply(text: str, max_sentences: int = 3) -> str:
     text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)
     text = re.sub(r"[*_#`]+", "", text)
     text = re.sub(r"https?://\S+", "", text)
-    return re.sub(r"\s+", " ", text).strip()
+    text = re.sub(r"\s+", " ", text).strip()
+    # The model sometimes rambles; spoken replies are kept short no matter what.
+    sentences = re.split(r"(?<=[.!?])\s+", text)
+    return " ".join(sentences[:max_sentences])
 
 
 class Brain:
@@ -126,6 +139,14 @@ class Brain:
 
         return self.chat(text)
 
+    def searched_for(self, text: str, msgs: list):
+        """Search the web for `text` and add it to `msgs` as if the model had called web_search itself.
+        The model weighs its own tool results far more than background notes, so it stops answering from memory."""
+        results = self.run_tool("web_search", {"query": text})
+        msgs.append({"role": "assistant", "content": "",
+                     "tool_calls": [{"function": {"name": "web_search", "arguments": {"query": text}}}]})
+        msgs.append({"role": "tool", "content": results, "tool_name": "web_search"})
+
     def chat(self, text: str, tools: bool = True) -> str:
         # History keeps tool calls and results, so the model keeps seeing that answers come from tools.
         history = [m for turn in self.history for m in turn]
@@ -133,6 +154,9 @@ class Brain:
                 {"role": "system", "content": self.context()}, {"role": "user", "content": text}]
         start = len(msgs) - 1  # history keeps the exchange from the user's message on, without the context
         fns = [t.fn for t in TOOLS.values()] if tools else None
+        searched = tools and bool(CURRENT.search(text)) and not PERSONAL.search(text)
+        if searched:
+            self.searched_for(text, msgs)
         reply = ""
         for _ in range(4):  # at most 4 rounds of tool calls per request
             resp = self._ollama(ollama.chat, model=self.cfg["model"], messages=msgs, tools=fns,
@@ -169,7 +193,14 @@ class Brain:
         else:
             reply = reply or "I'm going in circles, sir. Could you rephrase that?"
 
-        reply = clean_reply(reply) or "Done, sir."
+        if tools and not searched and len(msgs) == start + 1 and NO_IDEA.search(reply) and not PERSONAL.search(text):
+            # The small model often says "I don't have real-time data" instead of searching. Search for it.
+            self.searched_for(text, msgs)
+            resp = self._ollama(ollama.chat, model=self.cfg["model"], messages=msgs,
+                                keep_alive=self.cfg["keep_alive"], options={"temperature": 0.3})
+            reply = resp.message.content or reply
+
+        reply = clean_reply(reply, 3 if tools else 5) or "Done, sir."  # the briefing may run longer
         if tools:
             self.history.append(msgs[start:] + [{"role": "assistant", "content": reply}])
             self.history = self.history[-self.cfg["history_turns"]:]
