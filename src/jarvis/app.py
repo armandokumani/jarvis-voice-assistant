@@ -21,7 +21,7 @@ from winotify import Notification
 from .brain import Brain
 from .config import CFG
 from .dashboard import Api, Core, open_window, show
-from .ears import JUST_WAKE, Ears
+from .ears import JUST_WAKE, Ears, wake_phrase
 from .mouth import Mouth
 from .tools.daily import SCHED
 from .tray import Tray
@@ -30,7 +30,7 @@ log = logging.getLogger("jarvis.app")
 
 GOODBYE = re.compile(r"^\W*(ok(ay)?|thanks?( you)?|cheers)?\W*(jarvis\W*)?(that'?s (all|it|everything)|that will be all|"
                      r"goodbye|good night|bye( bye)?|go to sleep|stop listening|dismissed|nothing else|we'?re done|"
-                     r"i'?m done)\b", re.I)
+                     r"i'?m done|you (can|may) (go|leave)|go away|see you\b|(leave|later)( now)?\W*$)", re.I)
 FAREWELLS = ["Very good, sir.", "As you wish, sir.", "I'll be here if you need me, sir.", "Goodbye, sir."]
 # Said over Jarvis to make it be quiet: it stops and says nothing.
 HUSH = re.compile(r"^\W*(ok(ay)?\W*)?(stop|quiet|shush|shut up|enough|that'?s enough|wait|hold on|never ?mind|cancel)\W*$", re.I)
@@ -82,6 +82,8 @@ def conversation(core: Core, text: str | None = None):
                 if HUSH.match(text):
                     first, text = False, None
                     continue  # they only wanted it to stop talking
+            if wake_phrase(text):
+                core.show()  # the window was closed mid-conversation and they called Jarvis again
             if not first and GOODBYE.match(text) and len(text.split()) <= 7:
                 core.add("you", text)
                 core.speak(random.choice(FAREWELLS))
@@ -94,6 +96,7 @@ def conversation(core: Core, text: str | None = None):
             if heard is not None:
                 mouth.interrupt()
                 if heard == "wake":
+                    core.show()
                     chime()
                 else:
                     cut_in = heard  # keep what they've said so far and record the rest

@@ -32,3 +32,15 @@ def test_just_wake_or_request(text, just):
 
 def test_good_night_does_not_start_a_conversation():
     assert GOODBYE.match("Good night, Jarvis.")
+
+
+@pytest.mark.parametrize("text", ["You can leave.", "You may go now.", "Go away.", "See you later, Jarvis.", "Leave.",
+                                  "Later.", "That's all, thanks.", "Goodbye Jarvis", "OK Jarvis, go to sleep."])
+def test_goodbyes(text):
+    assert GOODBYE.match(text)
+
+
+@pytest.mark.parametrize("text", ["Leave the volume at 30.", "Later today remind me to call mum.", "Goodness, that's loud.",
+                                  "Seeing double", "See your tasks for today.", "Open Netflix."])
+def test_not_goodbyes(text):
+    assert not GOODBYE.match(text)
