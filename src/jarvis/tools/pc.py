@@ -162,6 +162,10 @@ def mute(on: bool) -> str:
 
 
 MEDIA_KEYS = {"play_pause": 0xB3, "next": 0xB0, "previous": 0xB1, "stop": 0xB2}
+# The model doesn't always use the exact names; Windows has one key for play and pause anyway.
+MEDIA_ALIASES = {"play": "play_pause", "pause": "play_pause", "resume": "play_pause", "toggle": "play_pause",
+                 "unpause": "play_pause", "skip": "next", "forward": "next", "next_track": "next",
+                 "back": "previous", "prev": "previous", "previous_track": "previous", "last": "previous"}
 
 
 @tool(direct=True)
@@ -169,9 +173,10 @@ def media_control(action: str) -> str:
     """Control whatever music or video is playing.
 
     Args:
-        action: One of play_pause, next, previous, stop.
+        action: One of play_pause (play, pause and resume are all this), next, previous, stop.
     """
-    vk = MEDIA_KEYS.get(action)
+    action = action.lower().strip().replace(" ", "_")
+    vk = MEDIA_KEYS.get(MEDIA_ALIASES.get(action, action))
     if vk is None:
         return f"Unknown media action {action}."
     user32 = ctypes.windll.user32
@@ -182,7 +187,8 @@ def media_control(action: str) -> str:
 
 @tool()
 def system_status() -> str:
-    """Report battery level and charging state, CPU load and memory use."""
+    """Report battery level and charging state, overall CPU load and memory use.
+    For which programs are using the memory or CPU, use top_processes instead."""
     parts = []
     bat = psutil.sensors_battery()
     if bat:
@@ -198,7 +204,7 @@ def system_status() -> str:
 
 @tool()
 def top_processes(by: str = "memory") -> str:
-    """List the programs using the most memory or CPU.
+    """List the programs using the most memory or CPU: what's eating the RAM, why the laptop is slow.
 
     Args:
         by: "memory" or "cpu".

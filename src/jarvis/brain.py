@@ -27,6 +27,9 @@ CURRENT = re.compile(r"\b(latest|newest|current(ly)?|recent(ly)?|right now|these
                      r"price of|how much (is|are|does) (a |an |the )?\w+ (cost|worth)|news|score|stock|"
                      r"release date|released|came out|president|prime minister|ceo of)\b", re.I)
 PERSONAL = re.compile(r"\b(my|me|i|mine|jarvis'?s?)\b|\b(task|reminder|timer|email|mail|note|battery|volume)s?\b", re.I)
+# Questions whose answer must come from a tool, never from the model's head.
+DATA_GROUPS = {"math", "money", "system", "weather", "tasks", "dates", "mail", "files", "news", "dev"}
+PROMISE = re.compile(r"^(let me|i'?ll|i will|i'?m (going to|checking|looking)|checking|one moment|allow me)\b", re.I)
 NO_IDEA = re.compile(r"real[- ]time|up[- ]to[- ]date information|don'?t have (access|current|the latest)|"
                      r"(as of|since) my (last|knowledge|training)|knowledge cutoff|i recommend checking|"
                      r"latest public data|i (can'?t|cannot) (browse|confirm|verify)", re.I)
@@ -60,6 +63,7 @@ class Brain:
         self.pending: tuple[str, dict] | None = None  # (tool name, args) waiting for "confirm"
         self.groups: set[str] = set()  # tool groups of the previous turn, kept for follow-ups
         self.last_reply = ""  # for "say that again"
+        self.turn_calls: list[dict] = []  # tools used for the current request, shown on the dashboard
         self.tool_log = open(LOGS / "tools.jsonl", "a", encoding="utf-8")
 
     def warm_up(self):
@@ -100,12 +104,14 @@ class Brain:
         return result
 
     def log_tool(self, name: str, args: dict, result: str):
+        self.turn_calls.append({"tool": name, "args": args})
         self.tool_log.write(json.dumps({"t": datetime.now().isoformat(timespec="seconds"), "tool": name,
                                         "args": args, "result": result[:500]}) + "\n")
         self.tool_log.flush()
 
     def handle(self, text: str, say: Callable[[str], None] = lambda s: None) -> str:
         """Answer one utterance. `say` speaks interim messages (like "Asking Claude") before the final reply."""
+        self.turn_calls = []
         reply = self._handle(text, say)
         self.last_reply = reply
         return reply
@@ -177,7 +183,7 @@ class Brain:
                     and select.groups_for(text) <= {"web"})
         if searched:
             self.searched_for(text, msgs)
-        reply = ""
+        reply, nudged = "", False
         for _ in range(4):  # at most 4 rounds of tool calls per request
             resp = self._ollama(ollama.chat, model=self.cfg["model"], messages=msgs, tools=fns,
                                 keep_alive=self.cfg["keep_alive"], options={"temperature": 0.3})
@@ -185,6 +191,14 @@ class Brain:
             calls = msg.tool_calls or []
             if not calls:
                 reply = msg.content or ""
+                guessed = bool(select.groups_for(text) & DATA_GROUPS)
+                if tools and not nudged and len(msgs) == start + 1 and (PROMISE.search(reply) or guessed):
+                    # "Let me check that, sir." with no tool call: it announced the action instead of doing it.
+                    # Or it answered a maths/weather/battery question from its head: those must come from a tool.
+                    nudged = True
+                    msgs += [{"role": "assistant", "content": reply},
+                             {"role": "system", "content": "You haven't done it yet. Call the right tool now."}]
+                    continue
                 break
             msgs.append(msg)
             spoken = []  # results of "direct" tools, which are already a sentence Jarvis can say

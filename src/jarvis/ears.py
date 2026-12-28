@@ -17,6 +17,10 @@ from .config import CFG, MODELS
 
 log = logging.getLogger("jarvis.ears")
 
+# Words Whisper should expect (it otherwise writes "Jarvis" as "Travis", "eClass" as "e-class", ...).
+HOTWORDS = ("Jarvis Obsidian eClass Gmail Chrome Brave Spotify YouTube GitHub VS Code Claude Ollama "
+            "Athens Piraeus thesis Pomodoro screenshot")
+
 RATE = 16000
 FRAME = 1280  # 80 ms, what openWakeWord expects
 
@@ -181,6 +185,7 @@ class Ears:
         t = time.time()
         segments, _ = self.stt.transcribe(audio.astype(np.float32) / 32768, language="en", beam_size=1,
                                           initial_prompt="Hey Jarvis.", condition_on_previous_text=False,
+                                          hotwords=HOTWORDS,
                                           without_timestamps=True)
         # Low-confidence segments are usually Whisper inventing words from noise or a clipped syllable.
         text = " ".join(s.text for s in segments if s.avg_logprob > -1.0 and s.no_speech_prob < 0.6).strip()

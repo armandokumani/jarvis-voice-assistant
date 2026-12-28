@@ -40,3 +40,8 @@ def test_time_and_repeat_and_help():
 
 def test_normalize_strips_politeness():
     assert normalize("Hey Jarvis, could you please mute, thanks.") == "mute"
+
+
+def test_copy_that_copies_the_last_reply():
+    assert route("copy that", last_reply="That's 391, sir.") == ("copy_to_clipboard", {"text": "That's 391, sir."})
+    assert route("copy that").startswith("There's nothing")

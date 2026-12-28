@@ -3,529 +3,457 @@
 <head>
 <meta charset="utf-8">
 <title>Jarvis</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
+@font-face{font-family:'Instrument Serif';font-style:normal;font-weight:400;font-display:swap;src:url(fonts/InstrumentSerif-normal-400.woff2) format('woff2')}
+@font-face{font-family:'Instrument Serif';font-style:italic;font-weight:400;font-display:swap;src:url(fonts/InstrumentSerif-italic-400.woff2) format('woff2')}
+@font-face{font-family:'Manrope';font-style:normal;font-weight:400 700;font-display:swap;src:url(fonts/Manrope-normal-400.woff2) format('woff2')}
+@font-face{font-family:'JetBrains Mono';font-style:normal;font-weight:400 500;font-display:swap;src:url(fonts/JetBrainsMono-normal-400.woff2) format('woff2')}
+
+/* Jarvis: warm graphite, one brass accent, one texture (concentric rings). */
 :root{
-  --bg:#030a16; --bg2:#06142a; --panel:rgba(9,26,50,.62); --panel2:rgba(12,34,64,.55);
-  --line:rgba(70,170,255,.16); --line2:rgba(80,200,255,.42);
-  --cyan:#3fd8ff; --blue:#2a9dff; --text:#d9ecff; --muted:#7d98b6; --dim:#4f6a88;
-  --green:#36e3a2; --amber:#ffb547; --red:#ff5f6f; --violet:#a98bff; --orange:#ff9d5c; --sky:#6cc7ff;
-  --display:"Orbitron","Segoe UI",sans-serif; --ui:"Rajdhani","Segoe UI",sans-serif;
+  --bg:#0c0e11; --card:#14171c; --card2:#191d23; --ink:#0f1318;
+  --line:#22282f; --line2:#2f3740;
+  --text:#ece6da; --muted:#9b958a; --dim:#686459;
+  --brass:#d6a35a; --brass2:#f1c47e; --brass-soft:rgba(214,163,90,.14);
+  --good:#7ccf9c; --bad:#e8766f;
+  --serif:'Instrument Serif',Georgia,serif; --sans:'Manrope','Segoe UI',sans-serif; --mono:'JetBrains Mono',Consolas,monospace;
+  --ease:cubic-bezier(.16,1,.3,1); --pop:cubic-bezier(.34,1.56,.64,1);
 }
 *{box-sizing:border-box;margin:0;padding:0}
-html,body{height:100%}
-body{background:radial-gradient(1200px 700px at 55% 30%,#0a2148 0%,transparent 60%),radial-gradient(900px 600px at 0% 100%,#071a38 0%,transparent 60%),var(--bg);
-  color:var(--text);font:500 14px/1.35 var(--ui);overflow:hidden;user-select:none}
-body::before{content:"";position:fixed;inset:0;pointer-events:none;
-  background-image:linear-gradient(rgba(63,216,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(63,216,255,.035) 1px,transparent 1px);background-size:44px 44px}
+html,body{height:100%;background:var(--bg)}
+body{color:var(--text);font:500 14px/1.45 var(--sans);overflow:hidden;-webkit-font-smoothing:antialiased;user-select:none}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
-input{font:inherit;color:var(--text)}
-svg.i{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+input{font:inherit;color:inherit;background:none;border:0;outline:0}
+svg.i{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.eyebrow{font:600 11px var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
+.mono{font-family:var(--mono)}
+.muted{color:var(--muted)} .dim{color:var(--dim)} .good{color:var(--good)} .bad{color:var(--bad)}
+.press{transition:transform .12s var(--ease),background .2s,border-color .2s,color .2s}
+.press:active{transform:scale(.97)}
 
-.app{display:grid;grid-template-columns:236px 1fr;grid-template-rows:1fr 70px;gap:12px;width:1440px;height:900px;padding:12px;transform-origin:0 0}
-.panel{position:relative;background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:12px;
-  box-shadow:inset 0 0 30px rgba(63,216,255,.035),0 10px 30px rgba(0,0,0,.25);backdrop-filter:blur(6px)}
-.panel::before,.panel::after{content:"";position:absolute;width:14px;height:14px;border:1.5px solid var(--line2);pointer-events:none}
-.panel::before{top:-1px;left:-1px;border-right:0;border-bottom:0;border-top-left-radius:12px}
-.panel::after{bottom:-1px;right:-1px;border-left:0;border-top:0;border-bottom-right-radius:12px}
-.ph{display:flex;align-items:center;justify-content:space-between;padding:12px 14px 8px}
-.pt{font:600 12.5px var(--ui);letter-spacing:.16em;text-transform:uppercase;color:#cfe6ff}
-.pill{font:700 10.5px var(--ui);letter-spacing:.08em;padding:2px 8px;border-radius:20px;border:1px solid currentColor;text-transform:uppercase}
-.muted{color:var(--muted)} .dim{color:var(--dim)}
-.link{color:var(--cyan);font-size:13px;cursor:pointer} .link:hover{text-decoration:underline}
+.app{display:grid;grid-template-columns:76px 1fr;grid-template-rows:minmax(0,1fr);width:1440px;height:900px}
 
-/* sidebar */
-.side{grid-row:1/3;display:flex;flex-direction:column;gap:12px}
-.brand{display:flex;align-items:center;gap:12px;padding:16px 14px}
-.brand .logo{width:42px;height:42px;border-radius:50%;border:1.5px solid var(--cyan);display:grid;place-items:center;box-shadow:0 0 18px rgba(63,216,255,.45),inset 0 0 12px rgba(63,216,255,.35)}
-.brand .logo i{width:14px;height:14px;border-radius:50%;background:var(--cyan);box-shadow:0 0 14px var(--cyan)}
-.brand b{display:block;font:700 22px var(--display);letter-spacing:.28em}
-.brand small{font:600 10.5px var(--ui);letter-spacing:.32em;color:var(--muted)}
-nav{padding:6px 8px;display:flex;flex-direction:column;gap:3px}
-nav button{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:8px;border:1px solid transparent;color:#bcd3ec;font-size:15px;text-align:left}
-nav button:hover{background:rgba(63,216,255,.06)}
-nav button.on{background:linear-gradient(90deg,rgba(63,216,255,.16),rgba(63,216,255,.03));border-color:var(--line2);color:#fff;box-shadow:inset 3px 0 0 var(--cyan)}
-nav .n{margin-left:auto;font-size:12px;padding:0 8px;border-radius:10px;background:rgba(63,216,255,.14);color:var(--cyan)}
-.voice{margin-top:auto;padding:12px 14px 16px;display:flex;flex-direction:column;align-items:center;gap:10px}
-.voice .ph{align-self:stretch;padding:0}
-.voice canvas{width:100%;height:46px}
-.mic{width:92px;height:92px;border-radius:50%;display:grid;place-items:center;position:relative;
-  background:radial-gradient(circle,#0f4f7c 0%,#082a4b 60%,#061c34 100%);border:1.5px solid var(--cyan);box-shadow:0 0 26px rgba(63,216,255,.4),inset 0 0 20px rgba(63,216,255,.3);transition:transform .15s}
-.mic:hover{transform:scale(1.04)} .mic svg{width:34px;height:34px;color:#e8f8ff}
-.mic::before{content:"";position:absolute;inset:-10px;border-radius:50%;border:1px solid rgba(63,216,255,.25)}
-.mic.live::before{animation:ring 1.4s ease-out infinite}
-@keyframes ring{from{transform:scale(.9);opacity:1}to{transform:scale(1.35);opacity:0}}
-.mutebtn{width:100%;padding:9px;border:1px solid var(--line2);border-radius:8px;display:flex;align-items:center;justify-content:center;gap:8px;color:#bcd3ec}
-.mutebtn.on{color:var(--red);border-color:rgba(255,95,111,.5);background:rgba(255,95,111,.08)}
+/* rail */
+.rail{display:flex;flex-direction:column;align-items:center;gap:6px;padding:22px 0;border-right:1px solid var(--line)}
+.mark{width:40px;height:40px;border-radius:50%;margin-bottom:22px;
+  background:repeating-radial-gradient(circle,var(--brass) 0 1px,transparent 1px 5px);opacity:.9;box-shadow:0 0 0 1px var(--line2)}
+.rail button{width:48px;height:48px;border-radius:12px;display:grid;place-items:center;color:var(--dim);position:relative}
+.rail button:hover{color:var(--text);background:var(--card)}
+.rail button.on{color:var(--brass);background:var(--brass-soft)}
+.rail button .tip{position:absolute;left:58px;padding:5px 10px;border-radius:7px;background:var(--card2);border:1px solid var(--line2);z-index:5;
+  color:var(--text);font-size:12.5px;white-space:nowrap;opacity:0;pointer-events:none;transform:translateX(-4px);transition:.18s var(--ease)}
+.rail button:hover .tip{opacity:1;transform:none}
+.rail .spacer{flex:1}
+.rail .mutebtn.on{color:var(--bad);background:rgba(232,118,111,.12)}
 
-/* main */
-.main{display:flex;flex-direction:column;gap:12px;min-height:0}
-.top{display:flex;align-items:center;gap:14px;height:56px;padding:0 4px}
-.sys{display:flex;align-items:center;gap:10px;padding:9px 14px;font:600 12px var(--ui);letter-spacing:.14em}
-.dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 10px currentColor;color:var(--green)}
-.clock{flex:1;text-align:center}
-.clock small{display:block;color:var(--muted);font-size:13px}
-.clock b{font:700 26px var(--display);letter-spacing:.06em;color:#eaf6ff;text-shadow:0 0 18px rgba(63,216,255,.55)}
-.cmd{display:flex;align-items:center;gap:10px;width:380px;padding:10px 14px;border-radius:10px}
-.cmd input{flex:1;background:none;border:0;outline:0}
-.cmd input::placeholder{color:var(--dim)}
-.iconbtn{width:42px;height:42px;display:grid;place-items:center;border-radius:10px;color:#bcd3ec}
-.view{flex:1;min-height:0;display:none}
+/* top bar */
+.main{display:flex;flex-direction:column;min-width:0;min-height:0;padding:0 28px 24px}
+.top{height:74px;display:flex;align-items:center;gap:22px;flex:none}
+.word{font:italic 400 30px var(--serif);letter-spacing:.01em}
+.state-pill{display:flex;align-items:center;gap:8px;padding:5px 12px 5px 10px;border-radius:20px;border:1px solid var(--line2);font:500 12px var(--mono);color:var(--muted)}
+.state-pill i{width:7px;height:7px;border-radius:50%;background:var(--dim)}
+.state-pill.live i{background:var(--brass);box-shadow:0 0 0 4px var(--brass-soft)}
+.state-pill.bad i{background:var(--bad)}
+.top .grow{flex:1}
+.readout{display:flex;align-items:baseline;gap:7px;color:var(--muted);font-size:13px}
+.readout b{font:400 13px var(--mono);color:var(--text)}
+.clock{font:400 22px var(--mono);letter-spacing:.02em}
+.iconbtn{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;color:var(--muted);border:1px solid var(--line)}
+.iconbtn:hover{color:var(--text);border-color:var(--line2)}
+
+.view{display:none;flex:1;min-height:0}
 .view.on{display:grid}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;min-height:0;overflow:hidden}
+.card h3{display:flex;align-items:baseline;justify-content:space-between;padding:18px 20px 10px}
+.card h3 a{font:500 12.5px var(--sans);color:var(--muted);cursor:pointer;letter-spacing:0;text-transform:none}
+.card h3 a:hover{color:var(--brass)}
 
-/* command center grid */
-#v-center{grid-template-columns:300px 1fr 330px;grid-template-rows:minmax(0,1.4fr) minmax(0,.9fr) minmax(0,.9fr);gap:12px}
-.core-list{padding:0 12px 12px;display:flex;flex-direction:column;gap:5px}
-.core-list .row{padding:4px 10px}
-.core-list .ic{width:28px;height:28px}
-.core-list b{font-size:14px}
-.row{display:flex;align-items:center;gap:12px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:rgba(10,30,58,.45)}
-.ic{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;background:rgba(63,216,255,.08);border:1px solid var(--line)}
-.row b{display:block;font-size:14.5px;font-weight:600}
-.row small{font-size:12.5px}
-.orb{position:relative;overflow:hidden}
-.orb canvas{position:absolute;inset:0;width:100%;height:100%}
-.orb .label{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;
-  background:radial-gradient(ellipse 230px 95px at 50% 50%,rgba(3,10,22,.78),rgba(3,10,22,.35) 60%,transparent 75%)}
-.orb .label b{font:700 44px var(--display);letter-spacing:.32em;padding-left:.32em;color:#e9f8ff;text-shadow:0 0 22px rgba(63,216,255,.9),0 0 50px rgba(63,216,255,.5)}
-.orb .label span{font:600 14px var(--display);letter-spacing:.5em;padding-left:.5em;color:var(--cyan);margin-top:6px}
-.orb .label small{font:500 11px var(--display);color:var(--muted);margin-top:6px;letter-spacing:.2em}
-.orb .state{position:absolute;bottom:14px;left:0;right:0;text-align:center;font:600 13px var(--ui);letter-spacing:.3em;text-transform:uppercase;color:var(--cyan)}
-.feed{padding:2px 12px 12px;display:flex;flex-direction:column;gap:7px;overflow:hidden}
-.fi{display:flex;gap:10px;align-items:flex-start;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:rgba(10,30,58,.45)}
-.fi .ic{width:28px;height:28px}
-.fi div{flex:1;min-width:0}
-.fi b{display:block;font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.fi small{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.fi .tag{font:700 10px var(--ui);letter-spacing:.08em;align-self:center}
-.tools{padding:2px 12px 12px;display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-.tool{display:flex;flex-direction:column;gap:6px;padding:9px 10px;border:1px solid var(--line);border-radius:9px;background:rgba(10,30,58,.45);min-width:0}
-.tool .h{display:flex;align-items:center;gap:9px}
-.tool b{font-size:14px;font-weight:600;white-space:nowrap}
-.tool small{font-size:12px}
-.tool.active{border-color:currentColor;box-shadow:0 0 16px -4px currentColor}
-.tool canvas{width:100%;height:16px}
-.timeline{padding:4px 14px 12px;display:flex;flex-direction:column;gap:2px;overflow:hidden}
-.tl{display:grid;grid-template-columns:62px 14px 1fr auto;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid rgba(70,170,255,.08)}
-.tl i{width:8px;height:8px;border-radius:50%;background:var(--cyan);box-shadow:0 0 8px var(--cyan);justify-self:center}
-.tl b{font-weight:600;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tl small{font-size:12px;color:var(--muted)}
-.quick{padding:0 12px 12px;display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.quick button{display:flex;align-items:center;gap:9px;padding:10px 11px;min-height:58px;line-height:1.15;border:1px solid var(--line);border-radius:8px;background:rgba(10,30,58,.45);text-align:left;font-size:14px}
-.quick button:hover{border-color:var(--line2);background:rgba(63,216,255,.08)}
-.rings{display:flex;justify-content:space-around;align-items:center;padding:0 10px 10px;height:calc(100% - 44px)}
-.ring{position:relative;width:86px;height:86px}
-.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
-.ring div{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
-.ring small{font-size:11.5px;color:var(--muted);letter-spacing:.1em}
-.ring b{font:700 18px var(--ui)}
-.mem{display:grid;grid-template-columns:1fr 130px;height:calc(100% - 44px);padding:0 14px 12px;gap:10px}
-.mem canvas{width:100%;height:100%}
-.stat small{display:block;font-size:12px;color:var(--muted)} .stat b{font:700 22px var(--ui);display:block;margin-bottom:4px;color:#eaf6ff}
-.models{padding:2px 12px 12px;display:grid;grid-template-columns:1fr 1fr;gap:7px}
-.models .row{padding:6px 9px;gap:9px}
-.models .ic{width:28px;height:28px}
-.models b{font-size:13px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .models small{font-size:11.5px;white-space:nowrap}
-.models .row>div{min-width:0;overflow:hidden}
+/* home */
+#v-home{grid-template-columns:1fr 392px;grid-template-rows:minmax(0,1fr);gap:18px}
+.hero{position:relative;display:grid;grid-template-columns:330px 1fr;grid-template-rows:1fr auto;border-radius:22px;overflow:hidden;
+  background:var(--ink);border:1px solid var(--line);min-height:0}
+.hero::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.5;
+  background:repeating-radial-gradient(circle at 165px 46%,rgba(214,163,90,.07) 0 1px,transparent 1px 34px)}
+.core{position:relative}
+.core canvas{position:absolute;inset:0;width:100%;height:100%}
+.talk{position:absolute;left:50%;top:46%;width:96px;height:96px;margin:-48px 0 0 -48px;border-radius:50%;z-index:2}
+.say{position:relative;display:flex;flex-direction:column;justify-content:center;padding:40px 48px 24px 8px;min-width:0}
+.status{font:400 68px/1 var(--serif);letter-spacing:-.01em;margin:10px 0 30px}
+.status em{font-style:italic;color:var(--brass)}
+.heard{font-size:15px;color:var(--muted);margin-bottom:10px;min-height:22px}
+.heard:not(:empty)::before{content:"YOU";font:500 10.5px var(--mono);letter-spacing:.12em;color:var(--dim);margin-right:10px}
+.reply{font:400 31px/1.22 var(--serif);max-width:640px;min-height:76px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px;min-height:30px}
+.chip{display:inline-flex;align-items:center;gap:7px;padding:5px 11px;border-radius:8px;background:var(--brass-soft);color:var(--brass2);font:400 12.5px var(--mono)}
+.chip span{color:var(--muted)}
+.bar{grid-column:1/3;display:flex;gap:12px;padding:16px 18px 18px;border-top:1px solid var(--line);position:relative}
+.cmd{flex:1;display:flex;align-items:center;gap:12px;padding:0 18px;height:52px;border-radius:14px;background:var(--card);border:1px solid var(--line)}
+.cmd:focus-within{border-color:var(--brass)}
+.cmd input{flex:1;font-size:15px}
+.cmd input::placeholder{color:var(--dim)}
+.cmd kbd{font:400 11.5px var(--mono);color:var(--dim);border:1px solid var(--line2);border-radius:6px;padding:2px 7px}
+.primary{display:flex;align-items:center;gap:10px;height:52px;padding:0 24px;border-radius:14px;background:var(--brass);color:#1a1307;font-weight:700}
+.primary:hover{background:var(--brass2)}
+.ghost{display:flex;align-items:center;gap:10px;height:52px;padding:0 20px;border-radius:14px;border:1px solid var(--line2)}
+.ghost:hover{border-color:var(--brass);color:var(--brass2)}
+
+.side{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:18px;min-height:0}
+.today .date{display:flex;align-items:baseline;gap:12px;padding:0 20px}
+.today .date b{font:400 54px/1 var(--serif)}
+.today .date span{font:400 20px var(--serif);color:var(--muted)}
+.today .wx{padding:6px 20px 12px;color:var(--muted);font-size:13.5px}
+.agenda{padding:2px 12px 14px;display:flex;flex-direction:column}
+.item{display:grid;grid-template-columns:62px 1fr auto;gap:12px;align-items:center;padding:9px 8px;border-top:1px solid var(--line)}
+.item:first-child{border-top:0}
+.item .when{font:400 12.5px var(--mono);color:var(--muted)}
+.item .what{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .tag{font:400 11.5px var(--mono);color:var(--dim)}
+.item.over .when,.item.over .tag{color:var(--bad)}
+.item.live .tag{color:var(--brass)}
+.empty{padding:14px 20px 18px;color:var(--dim);font-size:13.5px}
+.actions{padding:0 12px 12px;overflow:hidden;display:flex;flex-direction:column;-webkit-mask-image:linear-gradient(#000 75%,transparent)}
+.act{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:9px 8px;border-top:1px solid var(--line)}
+.act:first-child{border-top:0}
+.act b{font:400 12.5px var(--mono);color:var(--brass2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.act time{font:400 11.5px var(--mono);color:var(--dim)}
+.act p{grid-column:1/3;color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sys{padding:2px 20px 18px;display:grid;grid-template-columns:auto 1fr auto;gap:9px 14px;align-items:center}
+.sys span{font:400 12px var(--mono);color:var(--muted)}
+.sys b{font:400 12.5px var(--mono);text-align:right}
+.meter{height:4px;border-radius:2px;background:var(--line);overflow:hidden}
+.meter i{display:block;height:100%;background:var(--brass);border-radius:2px;transition:width .6s var(--ease)}
+.models{grid-column:1/4;margin-top:6px;padding-top:12px;border-top:1px solid var(--line);font:400 12px var(--mono);color:var(--muted)}
 
 /* other views */
-.list{padding:6px 16px 16px;overflow:auto;display:flex;flex-direction:column;gap:8px}
-.list::-webkit-scrollbar{width:6px} .list::-webkit-scrollbar-thumb{background:var(--line2);border-radius:4px}
-.msg{max-width:72%;padding:10px 14px;border-radius:12px;border:1px solid var(--line);font-size:15px}
-.msg.you{align-self:flex-end;background:rgba(42,157,255,.16);border-color:rgba(42,157,255,.4)}
-.msg.jarvis{align-self:flex-start;background:rgba(10,30,58,.6)}
-.msg small{display:block;color:var(--dim);font-size:11.5px;margin-top:3px}
-.empty{color:var(--dim);text-align:center;padding:40px}
-#v-convo,#v-tasks,#v-memory,#v-activity{grid-template-rows:1fr}
-.full{display:flex;flex-direction:column;min-height:0}
+.page{grid-template-rows:auto minmax(0,1fr);gap:18px}
+.page-head{display:flex;align-items:flex-end;justify-content:space-between;padding:6px 4px 0}
+.page-head h1{font:400 52px/1 var(--serif)}
+.page-head h1 em{font-style:italic;color:var(--brass)}
+.page-head p{color:var(--muted);max-width:520px;text-align:right}
+.scroll{overflow:auto;min-height:0}
+.scroll::-webkit-scrollbar{width:8px} .scroll::-webkit-scrollbar-thumb{background:var(--line2);border-radius:4px}
+.convo{padding:24px 28px;display:flex;flex-direction:column;gap:18px}
+.msg.you{align-self:flex-end;max-width:60%;padding:11px 16px;border-radius:14px 14px 4px 14px;background:var(--card2);border:1px solid var(--line)}
+.msg.jarvis{max-width:72%;font:400 23px/1.3 var(--serif)}
+.msg small{display:block;margin-top:5px;font:400 11px var(--mono);color:var(--dim)}
+.msg .chips{margin-top:8px;min-height:0}
+.rows{padding:8px 16px 16px}
+.row{display:flex;align-items:center;gap:14px;padding:13px 10px;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.row .grow{flex:1;min-width:0}
+.row .sub{display:block;font:400 12px var(--mono);color:var(--dim);margin-top:2px}
+.check{width:22px;height:22px;border-radius:7px;border:1.5px solid var(--line2);display:grid;place-items:center;color:transparent}
+.check:hover{border-color:var(--brass);color:var(--brass)}
+.done .check{background:var(--brass);border-color:var(--brass);color:#1a1307}
+.done .grow{opacity:.45;text-decoration:line-through}
+.x{color:var(--dim);width:30px;height:30px;border-radius:8px;display:grid;place-items:center}
+.x:hover{color:var(--bad);background:rgba(232,118,111,.1)}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;padding:2px 2px 8px}
+.group{padding:18px 18px 16px;display:flex;flex-direction:column;gap:12px}
+.group header{display:flex;align-items:center;gap:10px}
+.group header b{font:400 22px var(--serif)}
+.group header span{margin-left:auto;font:400 11.5px var(--mono);color:var(--dim)}
+.group .ex{display:flex;flex-wrap:wrap;gap:7px}
+.group .ex button{padding:6px 11px;border-radius:8px;border:1px solid var(--line2);font-size:13px;color:var(--muted);text-align:left}
+.group .ex button:hover{border-color:var(--brass);color:var(--brass2);background:var(--brass-soft)}
+.tbl .row{display:grid;grid-template-columns:150px 200px 1fr;gap:16px}
+.tbl .row b{font:400 12.5px var(--mono);color:var(--brass2)}
 
-/* bottom bar */
-.bottom{grid-column:2;display:flex;align-items:center;gap:12px;padding:0 12px}
-.chip{display:flex;align-items:center;gap:10px;padding:8px 14px;border:1px solid var(--line);border-radius:9px;background:rgba(10,30,58,.45)}
-.chip small{display:block;font-size:11px;color:var(--muted)} .chip b{font-size:13.5px;font-weight:600}
-.talkwrap{flex:1;display:flex;align-items:center;justify-content:center;gap:14px}
-.talkwrap canvas{width:180px;height:30px}
-.talk{min-width:300px;padding:8px 26px;border-radius:30px;border:1.5px solid var(--cyan);text-align:center;
-  background:radial-gradient(ellipse at center,rgba(63,216,255,.28),rgba(8,40,72,.6));box-shadow:0 0 24px rgba(63,216,255,.45),inset 0 0 18px rgba(63,216,255,.25)}
-.talk b{display:block;font:700 15px var(--display);letter-spacing:.2em;color:#eaf8ff}
-.talk small{font-size:12.5px;color:var(--cyan)}
-.brief{display:flex;align-items:center;gap:10px;padding:10px 16px;border:1px solid var(--line2);border-radius:9px;background:rgba(63,216,255,.08)}
-.warn{color:var(--amber)} .bad{color:var(--red)} .good{color:var(--green)}
+.rise{animation:rise .36s var(--ease) both}
+@keyframes rise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.rise{animation:fade .2s both}@keyframes fade{from{opacity:0}}}
 </style>
 </head>
 <body>
 <div class="app">
-  <aside class="side">
-    <div class="panel brand"><div class="logo"><i></i></div><div><b>JARVIS</b><small>COMMAND CENTER</small></div></div>
-    <div class="panel" style="flex:1;display:flex;flex-direction:column;min-height:0">
-      <nav id="nav">
-        <button class="on" data-v="center"><svg class="i"><use href="#i-grid"/></svg>Command Center</button>
-        <button data-v="convo"><svg class="i"><use href="#i-msg"/></svg>Conversation<span class="n" id="n-convo">0</span></button>
-        <button data-v="tasks"><svg class="i"><use href="#i-check"/></svg>Tasks<span class="n" id="n-tasks">0</span></button>
-        <button data-v="memory"><svg class="i"><use href="#i-db"/></svg>Memory<span class="n" id="n-memory">0</span></button>
-        <button data-v="activity"><svg class="i"><use href="#i-activity"/></svg>Activity<span class="n" id="n-activity">0</span></button>
-        <button id="vaultbtn"><svg class="i"><use href="#i-book"/></svg>Open Vault</button>
-      </nav>
-      <div class="voice">
-        <div class="ph"><span class="pt">Voice Status</span><span class="pill good" id="mic-pill">MIC OK</span></div>
-        <canvas id="wave-side"></canvas>
-        <div class="muted" id="voice-text">Starting...</div>
-        <button class="mic" id="micbtn" title="Tap to speak (Ctrl+Alt+J)"><svg class="i"><use href="#i-mic"/></svg></button>
-        <small class="dim">Tap to speak or say "hey jarvis"</small>
-        <button class="mutebtn" id="mutebtn"><svg class="i"><use href="#i-micoff"/></svg><span>Mute microphone</span></button>
-      </div>
-    </div>
-  </aside>
+  <nav class="rail" id="rail">
+    <div class="mark" title="Jarvis"></div>
+    <button class="press on" data-v="home"><svg class="i"><use href="#i-home"/></svg><span class="tip">Home</span></button>
+    <button class="press" data-v="convo"><svg class="i"><use href="#i-msg"/></svg><span class="tip">Conversation</span></button>
+    <button class="press" data-v="tasks"><svg class="i"><use href="#i-check"/></svg><span class="tip">Tasks</span></button>
+    <button class="press" data-v="memory"><svg class="i"><use href="#i-book"/></svg><span class="tip">Memory</span></button>
+    <button class="press" data-v="commands"><svg class="i"><use href="#i-cmd"/></svg><span class="tip">Commands</span></button>
+    <button class="press" data-v="activity"><svg class="i"><use href="#i-pulse"/></svg><span class="tip">Activity</span></button>
+    <div class="spacer"></div>
+    <button class="press" id="vaultbtn"><svg class="i"><use href="#i-folder"/></svg><span class="tip">Open the vault folder</span></button>
+    <button class="press mutebtn" id="mutebtn"><svg class="i"><use href="#i-micoff"/></svg><span class="tip">Mute microphone</span></button>
+  </nav>
 
-  <main class="main">
+  <div class="main">
     <header class="top">
-      <div class="panel sys"><span>SYSTEM STATUS</span><span class="dot" id="sys-dot"></span><span id="sys-text" class="good">OPTIMAL</span></div>
-      <div class="clock"><small id="date"></small><b id="time">--:--:--</b></div>
-      <label class="panel cmd"><svg class="i muted"><use href="#i-send"/></svg><input id="cmd" placeholder="Type a command for Jarvis..." autocomplete="off"></label>
-      <button class="panel iconbtn" id="hidebtn" title="Hide to tray"><svg class="i"><use href="#i-min"/></svg></button>
+      <span class="word">Jarvis</span>
+      <span class="state-pill" id="pill"><i></i><span id="pill-text">starting</span></span>
+      <span class="grow"></span>
+      <span class="readout" id="wx"></span>
+      <span class="readout" id="mail"></span>
+      <span class="readout" id="net"></span>
+      <span class="clock" id="clock">--:--</span>
+      <button class="iconbtn press" id="hidebtn" title="Hide to tray (Jarvis keeps listening)"><svg class="i"><use href="#i-down"/></svg></button>
     </header>
 
-    <section class="view on" id="v-center">
-      <div class="panel"><div class="ph"><span class="pt">AI Core Overview</span></div><div class="core-list" id="core"></div></div>
-      <div class="panel orb"><canvas id="orb"></canvas>
-        <div class="label"><b>JARVIS</b><span>AI CORE</span><small>v1.0 · LOCAL</small></div>
-        <div class="state" id="orb-state">Starting</div></div>
-      <div class="panel" style="display:flex;flex-direction:column;min-height:0"><div class="ph"><span class="pt">Live Activity Feed</span><span class="pill good">LIVE</span></div><div class="feed" id="feed"></div></div>
-
-      <div class="panel" style="grid-column:1/3;grid-row:2"><div class="ph"><span class="pt">Tools</span><span class="link" data-go="activity">View activity ›</span></div><div class="tools" id="tools"></div></div>
-      <div class="panel" style="grid-column:3;grid-row:2"><div class="ph"><span class="pt">Quick Commands</span></div><div class="quick" id="quick"></div></div>
-
-      <div class="panel"><div class="ph"><span class="pt">System Monitor</span></div><div class="rings" id="rings"></div></div>
-      <div class="panel" style="display:grid;grid-template-columns:1fr 1fr;gap:0">
-        <div style="border-right:1px solid var(--line);min-height:0;overflow:hidden"><div class="ph"><span class="pt">Today</span><span class="link" data-go="tasks">All tasks ›</span></div><div class="timeline" id="timeline"></div></div>
-        <div style="min-height:0"><div class="ph"><span class="pt">Memory Insights</span></div><div class="mem"><canvas id="constellation"></canvas><div class="stat" id="memstats"></div></div></div>
+    <section class="view on" id="v-home">
+      <div class="hero">
+        <div class="core"><canvas id="core"></canvas><button class="talk press" id="talk" title="Tap to talk (Ctrl+Alt+J)"></button></div>
+        <div class="say">
+          <span class="eyebrow">Local · private · free</span>
+          <h2 class="status" id="status">Waking <em>up.</em></h2>
+          <p class="heard" id="heard"></p>
+          <p class="reply" id="reply"></p>
+          <div class="chips" id="chips"></div>
+        </div>
+        <div class="bar">
+          <label class="cmd"><svg class="i dim"><use href="#i-type"/></svg><input id="cmd" placeholder="Type a command, or say &quot;hey jarvis&quot;" autocomplete="off"><kbd>/</kbd></label>
+          <button class="ghost press" id="brief"><svg class="i"><use href="#i-sun"/></svg>Briefing</button>
+          <button class="primary press" id="talk2"><svg class="i"><use href="#i-mic"/></svg>Talk</button>
+        </div>
       </div>
-      <div class="panel"><div class="ph"><span class="pt">Model Status</span><span class="pill good">FREE · LOCAL</span></div><div class="models" id="models"></div></div>
+      <div class="side">
+        <div class="card today">
+          <h3 class="eyebrow">Today <a data-go="tasks">All tasks</a></h3>
+          <div class="date"><b id="day">--</b><span id="month"></span></div>
+          <p class="wx" id="wxline"></p>
+          <div class="agenda" id="agenda"></div>
+        </div>
+        <div class="card" style="display:flex;flex-direction:column">
+          <h3 class="eyebrow">Recent actions <a data-go="activity">Everything</a></h3>
+          <div class="actions" id="actions"></div>
+        </div>
+        <div class="card">
+          <h3 class="eyebrow">System</h3>
+          <div class="sys" id="sys"></div>
+        </div>
+      </div>
     </section>
 
-    <section class="view" id="v-convo"><div class="panel full"><div class="ph"><span class="pt">Conversation</span><span class="muted">this session</span></div><div class="list" id="convo"></div></div></section>
-    <section class="view" id="v-tasks"><div class="panel full"><div class="ph"><span class="pt">Tasks</span><span class="muted">Tasks.md in your vault</span></div><div class="list" id="tasklist"></div></div></section>
-    <section class="view" id="v-memory"><div class="panel full"><div class="ph"><span class="pt">Memory</span><span class="muted">Jarvis/Memory.md, known in every conversation</span></div><div class="list" id="memlist"></div></div></section>
-    <section class="view" id="v-activity"><div class="panel full"><div class="ph"><span class="pt">Activity</span><span class="muted">every tool call, logs/tools.jsonl</span></div><div class="list" id="actlist"></div></div></section>
-  </main>
-
-  <footer class="panel bottom">
-    <div class="chip"><svg class="i" style="color:var(--cyan)"><use href="#i-pin"/></svg><div><small>Location</small><b id="loc">-</b></div></div>
-    <div class="chip"><svg class="i" style="color:var(--amber)"><use href="#i-cloud"/></svg><div><small>Weather</small><b id="wx">-</b></div></div>
-    <div class="chip"><svg class="i" style="color:var(--green)"><use href="#i-wifi"/></svg><div><small>Network</small><b id="net">-</b></div></div>
-    <div class="talkwrap"><canvas id="wave-l"></canvas><button class="talk" id="talkbtn"><b>TALK TO JARVIS</b><small id="talk-text">Say "hey jarvis"</small></button><canvas id="wave-r"></canvas></div>
-    <button class="brief" id="briefbtn"><svg class="i" style="color:var(--cyan)"><use href="#i-bolt"/></svg>Morning Briefing</button>
-  </footer>
+    <section class="view page" id="v-convo">
+      <div class="page-head"><h1>The <em>conversation</em></h1><p>Everything said this session, with the exact actions Jarvis took for each reply.</p></div>
+      <div class="card scroll" id="convo-scroll"><div class="convo" id="convo"></div></div>
+    </section>
+    <section class="view page" id="v-tasks">
+      <div class="page-head"><h1>Your <em>tasks</em></h1><p>Kept in Tasks.md in your Obsidian vault. Tick one to mark it done.</p></div>
+      <div class="card scroll"><div class="rows" id="tasklist"></div></div>
+    </section>
+    <section class="view page" id="v-memory">
+      <div class="page-head"><h1>What I <em>remember</em></h1><p>Jarvis/Memory.md. Jarvis knows these in every conversation. Remove anything that's wrong.</p></div>
+      <div class="card scroll"><div class="rows" id="memlist"></div></div>
+    </section>
+    <section class="view page" id="v-commands">
+      <div class="page-head"><h1>What you can <em>say</em></h1><p id="cmd-count">Click any phrase to run it.</p></div>
+      <div class="scroll"><div class="grid" id="groups"></div></div>
+    </section>
+    <section class="view page" id="v-activity">
+      <div class="page-head"><h1>Every <em>action</em></h1><p>Each tool call Jarvis made, newest first (logs/tools.jsonl).</p></div>
+      <div class="card scroll"><div class="rows tbl" id="actlist"></div></div>
+    </section>
+  </div>
 </div>
 
 <svg width="0" height="0" style="position:absolute">
-  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
-  <symbol id="i-msg" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></symbol>
-  <symbol id="i-check" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="m8 12 3 3 5-6"/></symbol>
-  <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
-  <symbol id="i-activity" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></symbol>
-  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 4h6a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4z"/><path d="M20 4h-6a3 3 0 0 0-1 .2"/><path d="M20 4v14h-7"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-msg" viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 20 12z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M5 4h10a4 4 0 0 1 4 4v12H9a4 4 0 0 1-4-4z"/><path d="M5 16a4 4 0 0 1 4-4h10"/></symbol>
+  <symbol id="i-cmd" viewBox="0 0 24 24"><path d="m5 8 4 4-4 4M12 17h7"/></symbol>
+  <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 5 12L17 12h4"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
   <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
   <symbol id="i-micoff" viewBox="0 0 24 24"><path d="M3 3l18 18M9 9v2a3 3 0 0 0 5 2.2M15 9.3V6a3 3 0 0 0-5.7-1.3"/><path d="M5 11a7 7 0 0 0 11 5.7M19 11a7 7 0 0 1-.7 3M12 18v3"/></symbol>
-  <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12 20 4l-6 16-3-7z"/></symbol>
-  <symbol id="i-min" viewBox="0 0 24 24"><path d="M5 19h14"/></symbol>
-  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/></symbol>
-  <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18a5 5 0 1 1 1-9.9A6 6 0 0 1 19.5 10 4 4 0 0 1 18 18z"/></symbol>
-  <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1"/></symbol>
-  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></symbol>
-  <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></symbol>
-  <symbol id="i-brain" viewBox="0 0 24 24"><path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 6 1V5a2 2 0 0 0-3-1zM15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-6 1"/></symbol>
-  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
-  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol>
-  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></symbol>
-  <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
-  <symbol id="i-note" viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5z"/><path d="M9 12h6M9 16h4"/></symbol>
-  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6z"/><path d="m9 12 2 2 4-4"/></symbol>
-  <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 12h2M7 8v8M11 5v14M15 8v8M19 10v4M21 12h0"/></symbol>
-  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></symbol>
-  <symbol id="i-ear" viewBox="0 0 24 24"><path d="M6 9a6 6 0 1 1 12 0c0 3-2 4-3 5.5S14 18 12 19a3 3 0 0 1-4-1"/><path d="M9.5 9a2.5 2.5 0 0 1 5 0"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 13l6 6 6-6M12 4v15"/></symbol>
+  <symbol id="i-type" viewBox="0 0 24 24"><path d="M4 7V5h16v2M12 5v14M9 19h6"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
 </svg>
 
 <script>
 const $ = id => document.getElementById(id);
-const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const icon = (id, color) => `<span class="ic" style="color:${color}"><svg class="i"><use href="#i-${id}"/></svg></span>`;
-const CAT = {
-  "PC Control": ["monitor", "var(--green)"], "Memory": ["db", "var(--violet)"], "Tasks": ["check", "var(--cyan)"],
-  "Timers": ["clock", "var(--amber)"], "Weather": ["cloud", "var(--sky)"], "Web Search": ["globe", "var(--blue)"],
-  "Claude Code": ["spark", "var(--orange)"], "Gmail": ["mail", "var(--red)"], "Other": ["activity", "var(--muted)"],
-};
-const STATUS_TEXT = {starting: "Starting up", idle: "Standing by", listening: "Listening", thinking: "Thinking",
-  speaking: "Speaking", muted: "Microphone muted", conversation: "In conversation"};
-let S = {}, P = {status: "starting", level: 0, mic_ok: true, muted: false};
-const levels = new Array(90).fill(0);
-let api = null;
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const same = {};  // only touch the DOM (and replay entrance motion) when content really changed
+function put(id, html, animate = true) {
+  if (same[id] === html) return false;
+  same[id] = html; const el = $(id); el.innerHTML = html;
+  if (animate) [...el.children].slice(0, 8).forEach((c, i) => { c.classList.add("rise"); c.style.animationDelay = i * 60 + "ms"; });
+  return true;
+}
+let api = null, S = {}, P = {status: "starting", level: 0, out: 0, mic_ok: true, muted: false};
 
-/* ---------- fit the 1440x900 design to any window ---------- */
+/* fit the 1440x900 design to any window */
 function fit() {
   const z = Math.min(1, innerWidth / 1440, innerHeight / 900), app = document.querySelector(".app");
-  app.style.zoom = z;
-  app.style.width = innerWidth / z + "px"; app.style.height = innerHeight / z + "px";
+  app.style.zoom = z; app.style.width = innerWidth / z + "px"; app.style.height = innerHeight / z + "px";
 }
 addEventListener("resize", fit); fit();
 
-/* ---------- navigation ---------- */
+/* navigation */
 function go(v) {
-  document.querySelectorAll("#nav button[data-v]").forEach(b => b.classList.toggle("on", b.dataset.v === v));
+  document.querySelectorAll("#rail button[data-v]").forEach(b => b.classList.toggle("on", b.dataset.v === v));
   document.querySelectorAll(".view").forEach(x => x.classList.toggle("on", x.id === "v-" + v));
+  Object.keys(same).forEach(k => { if (k !== "groups") delete same[k]; });  // re-enter the view with its motion
+  render();
 }
-document.querySelectorAll("#nav button[data-v]").forEach(b => b.onclick = () => go(b.dataset.v));
-document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => go(b.dataset.go));
+document.querySelectorAll("#rail button[data-v]").forEach(b => b.onclick = () => go(b.dataset.v));
+document.querySelectorAll("[data-go]").forEach(a => a.onclick = () => go(a.dataset.go));
 
-/* ---------- clock ---------- */
-function tick() {
-  const d = new Date();
-  $("time").textContent = d.toLocaleTimeString("en-GB");
-  $("date").textContent = d.toLocaleDateString("en-GB", {weekday: "long", day: "numeric", month: "long", year: "numeric"});
-}
+/* clock */
+const tick = () => { $("clock").textContent = new Date().toLocaleTimeString("en-GB", {hour: "2-digit", minute: "2-digit"}); };
 setInterval(tick, 1000); tick();
 
-/* ---------- orb ---------- */
-const orb = $("orb"), og = orb.getContext("2d");
-const N = 340, pts = [];
-for (let i = 0; i < N; i++) {
-  const y = 1 - (i / (N - 1)) * 2, r = Math.sqrt(1 - y * y), th = i * Math.PI * (3 - Math.sqrt(5));
-  pts.push([Math.cos(th) * r, y, Math.sin(th) * r]);
-}
-const links = [];
-for (let i = 0; i < N; i++) {
-  const d = pts.map((p, j) => [j, (p[0]-pts[i][0])**2 + (p[1]-pts[i][1])**2 + (p[2]-pts[i][2])**2]).sort((a, b) => a[1] - b[1]);
-  for (let k = 1; k <= 3; k++) if (d[k][0] > i) links.push([i, d[k][0]]);
-}
-let rot = 0, energy = 0;
-function orbColor() {
-  return {thinking: [255, 181, 71], speaking: [54, 227, 162], muted: [255, 95, 111]}[P.status] || [63, 216, 255];
-}
-function drawOrb(t) {
-  const w = orb.clientWidth, h = orb.clientHeight, dpr = devicePixelRatio || 1;
-  if (orb.width !== w * dpr) { orb.width = w * dpr; orb.height = h * dpr; }
-  og.setTransform(dpr, 0, 0, dpr, 0, 0); og.clearRect(0, 0, w, h);
-  const [r, g, b] = orbColor(), cx = w / 2, cy = h / 2 - 6;
-  const target = P.status === "listening" || P.status === "conversation" ? 0.4 + P.level * 2 : P.status === "speaking" ? 0.55 + 0.25 * Math.sin(t / 140) : P.status === "thinking" ? 0.5 : 0.12;
-  energy += (target - energy) * 0.08;
-  rot += 0.0026 + energy * 0.012;
-  const R = Math.min(w, h) * (0.33 + energy * 0.025);
-  const glow = og.createRadialGradient(cx, cy, R * 0.1, cx, cy, R * 1.6);
-  glow.addColorStop(0, `rgba(${r},${g},${b},${0.20 + energy * 0.2})`); glow.addColorStop(0.5, `rgba(${r},${g},${b},0.06)`); glow.addColorStop(1, "transparent");
-  og.fillStyle = glow; og.fillRect(0, 0, w, h);
-  // base platform rings
-  for (let k = 0; k < 4; k++) {
-    og.beginPath(); og.ellipse(cx, cy + R * 1.12, R * (0.5 + k * 0.22), R * (0.08 + k * 0.035), 0, 0, Math.PI * 2);
-    og.strokeStyle = `rgba(${r},${g},${b},${0.32 - k * 0.07})`; og.lineWidth = 1; og.stroke();
+/* the voice core: concentric rings that move with your voice (listening) or Jarvis's (speaking) */
+const cv = $("core"), g = cv.getContext("2d");
+const RINGS = 9, reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let amp = 0, spin = 0;
+function drawCore(t) {
+  const w = cv.clientWidth, h = cv.clientHeight, dpr = devicePixelRatio || 1;
+  if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  const cx = w / 2, cy = h * 0.46, st = P.status;
+  const live = st === "listening" || st === "conversation", speaking = st === "speaking", thinking = st === "thinking";
+  const src = live ? Math.min(1, P.level * 2.2) : speaking ? Math.min(1, P.out * 5) : 0;
+  amp += ((reduce ? 0 : src) - amp) * 0.25;
+  spin += thinking ? 0.035 : 0.004;
+  const muted = P.muted || (!P.mic_ok && !speaking);
+  const col = muted ? "125,120,110" : "214,163,90";
+  for (let k = 0; k < RINGS; k++) {
+    const r0 = 34 + k * 15, wob = amp * (16 - k * 1.2) * (k % 2 ? 1 : 0.7);
+    g.beginPath();
+    for (let a = 0; a <= 64; a++) {
+      const th = a / 64 * Math.PI * 2;
+      const n = Math.sin(th * 3 + t / 420 + k) * 0.6 + Math.sin(th * 5 - t / 610 + k * 2) * 0.4;
+      const r = r0 + (reduce ? 0 : Math.sin(t / 1800 + k * 0.5) * 1.2) + wob * n;
+      const x = cx + Math.cos(th) * r, y = cy + Math.sin(th) * r;
+      a ? g.lineTo(x, y) : g.moveTo(x, y);
+    }
+    g.closePath();
+    g.strokeStyle = `rgba(${col},${(live || speaking ? 0.85 : 0.5) * (1 - k / (RINGS + 1.5))})`;
+    g.lineWidth = k === 0 ? 1.6 : 1; g.setLineDash(muted ? [3, 6] : []); g.stroke();
   }
-  const tilt = 0.35, ca = Math.cos(rot), sa = Math.sin(rot), ct = Math.cos(tilt), st = Math.sin(tilt);
-  const proj = pts.map(([x, y, z]) => {
-    let X = x * ca - z * sa, Z = x * sa + z * ca, Y = y * ct - Z * st; Z = y * st + Z * ct;
-    return [cx + X * R, cy + Y * R, Z];
-  });
-  og.lineWidth = 0.6;
-  for (const [i, j] of links) {
-    const a = proj[i], c = proj[j], z = (a[2] + c[2]) / 2;
-    og.strokeStyle = `rgba(${r},${g},${b},${0.05 + (z + 1) * 0.11})`;
-    og.beginPath(); og.moveTo(a[0], a[1]); og.lineTo(c[0], c[1]); og.stroke();
+  g.setLineDash([]);
+  if (thinking) {  // one bright arc sweeping the third ring
+    g.beginPath(); g.arc(cx, cy, 64, spin, spin + 1.1); g.strokeStyle = "rgba(241,196,126,.95)"; g.lineWidth = 2.2; g.stroke();
   }
-  for (const [x, y, z] of proj) {
-    og.fillStyle = `rgba(${Math.min(255, r + 60)},${Math.min(255, g + 40)},${b},${0.25 + (z + 1) * 0.35})`;
-    og.beginPath(); og.arc(x, y, 0.8 + (z + 1) * 0.9, 0, Math.PI * 2); og.fill();
-  }
-  // orbit rings with satellites
-  [[1.28, 0.32, 0.3, 1], [1.42, 0.22, -0.45, -0.7], [1.15, 0.5, 1.2, 0.5]].forEach(([s, f, a0, sp], k) => {
-    og.save(); og.translate(cx, cy); og.rotate(a0);
-    og.beginPath(); og.ellipse(0, 0, R * s, R * s * f, 0, 0, Math.PI * 2);
-    og.strokeStyle = `rgba(${r},${g},${b},0.28)`; og.lineWidth = 1; og.stroke();
-    const ang = t / 1000 * sp * (0.6 + energy) + k * 2;
-    const sx = Math.cos(ang) * R * s, sy = Math.sin(ang) * R * s * f;
-    const sg = og.createRadialGradient(sx, sy, 0, sx, sy, 10);
-    sg.addColorStop(0, "rgba(255,255,255,.95)"); sg.addColorStop(0.3, `rgba(${r},${g},${b},.8)`); sg.addColorStop(1, "transparent");
-    og.fillStyle = sg; og.beginPath(); og.arc(sx, sy, 10, 0, Math.PI * 2); og.fill();
-    og.restore();
-  });
-  requestAnimationFrame(drawOrb);
+  g.beginPath(); g.arc(cx, cy, 6 + amp * 6, 0, Math.PI * 2); g.fillStyle = `rgba(${col},${muted ? .6 : 1})`; g.fill();
+  requestAnimationFrame(drawCore);
 }
-requestAnimationFrame(drawOrb);
+requestAnimationFrame(drawCore);
 
-/* ---------- waveforms ---------- */
-function wave(cv, mirror, color) {
-  const w = cv.clientWidth, h = cv.clientHeight, dpr = devicePixelRatio || 1, c = cv.getContext("2d");
-  if (cv.width !== w * dpr) { cv.width = w * dpr; cv.height = h * dpr; }
-  c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
-  const n = Math.floor(w / 4);
-  for (let i = 0; i < n; i++) {
-    const v = levels[levels.length - 1 - (mirror ? i : n - 1 - i)] || 0;
-    const bh = Math.max(2, Math.min(h, (v * 3.2 + 0.03) * h));
-    c.fillStyle = color; c.globalAlpha = 0.35 + Math.min(0.65, v * 3);
-    c.fillRect(i * 4, (h - bh) / 2, 2.2, bh);
-  }
-  c.globalAlpha = 1;
-}
-function drawWaves() {
-  const col = P.muted ? "#ff5f6f" : "#3fd8ff";
-  wave($("wave-side"), false, col); wave($("wave-l"), false, col); wave($("wave-r"), true, col);
-}
-
-/* ---------- pulse: status + mic, 10x a second ---------- */
+/* status line */
+const STATUS = {
+  starting: ["Waking", "up."], idle: ["At your", "service."], listening: ["I'm", "listening."],
+  conversation: ["Go on,", "sir."], thinking: ["One", "moment."], speaking: ["Speaking", "now."],
+  muted: ["Microphone", "muted."], nomic: ["I can't", "hear you."],
+};
 async function pulse() {
   try { P = await api.pulse(); } catch (e) { return; }
-  levels.push(P.level); levels.shift(); drawWaves();
-  const txt = STATUS_TEXT[P.status] || P.status;
-  $("orb-state").textContent = txt;
-  $("voice-text").textContent = P.mic_ok || P.muted ? txt + "..." : "No microphone signal";
-  $("talk-text").textContent = P.status === "listening" ? "I am listening..." : P.status === "speaking" ? "Speaking... tap to interrupt" : P.status === "conversation" ? "Go ahead, I'm listening" : 'Say "hey jarvis"';
-  $("micbtn").classList.toggle("live", ["listening", "conversation"].includes(P.status));
+  const key = P.muted ? "muted" : (!P.mic_ok && ["idle", "starting"].includes(P.status)) ? "nomic" : P.status;
+  const [a, b] = STATUS[key] || [P.status, ""];
+  put("status", `${esc(a)} <em>${esc(b)}</em>`, false);
+  $("pill").className = "state-pill" + (["listening", "conversation", "speaking", "thinking"].includes(P.status) ? " live" : key === "nomic" || key === "muted" ? " bad" : "");
+  $("pill-text").textContent = key === "nomic" ? "no mic signal" : P.muted ? "muted" : P.status;
   $("mutebtn").classList.toggle("on", P.muted);
-  $("mutebtn").querySelector("span").textContent = P.muted ? "Unmute microphone" : "Mute microphone";
-  const pill = $("mic-pill");
-  pill.textContent = P.muted ? "MUTED" : P.mic_ok ? "MIC OK" : "NO SIGNAL";
-  pill.className = "pill " + (P.muted ? "bad" : P.mic_ok ? "good" : "warn");
+  $("mutebtn").querySelector(".tip").textContent = P.muted ? "Unmute microphone" : "Mute microphone";
 }
 
-/* ---------- full state, once a second ---------- */
+/* helpers */
+const TOOLNAME = t => t.replace(/_/g, " ");
+const argText = a => Object.values(a || {}).filter(v => v !== "" && v !== null && v !== undefined).join(", ");
+const chips = acts => (acts || []).map(a => `<span class="chip">${esc(TOOLNAME(a.tool))}${argText(a.args) ? ` <span>${esc(argText(a.args))}</span>` : ""}</span>`).join("");
+function left(ts) {
+  const s = Math.max(0, Math.round(ts - Date.now() / 1000));
+  return s < 3600 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : `${Math.floor(s / 3600)}h ${Math.floor(s % 3600 / 60)}m`;
+}
+const hhmm = ts => new Date(ts * 1000).toLocaleTimeString("en-GB", {hour: "2-digit", minute: "2-digit"});
+const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const pct = v => v == null ? "-" : Math.round(v) + "%";
-function ringSvg(label, value, color, sub) {
-  const r = 36, c = 2 * Math.PI * r, v = Math.max(0, Math.min(100, value ?? 0));
-  return `<div class="ring"><svg viewBox="0 0 86 86"><circle cx="43" cy="43" r="${r}" stroke="rgba(70,170,255,.12)" stroke-width="6" fill="none"/>
-    <circle cx="43" cy="43" r="${r}" stroke="${color}" stroke-width="6" fill="none" stroke-linecap="round" stroke-dasharray="${c * v / 100} ${c}" style="filter:drop-shadow(0 0 4px ${color})"/></svg>
-    <div><small>${label}</small><b>${value == null ? "-" : Math.round(value) + "%"}</b></div></div>`;
-}
-function rel(ts) {
-  const m = Math.round((ts * 1000 - Date.now()) / 60000);
-  if (m < 1) return "now";
-  if (m < 60) return `in ${m} min`;
-  const h = Math.floor(m / 60);
-  return `in ${h}h ${m % 60}m`;
-}
+
 function render() {
-  const s = S, today = new Date().toISOString().slice(0, 10);
-  const ol = s.ollama || {}, micText = P.muted ? "Muted" : P.mic_ok ? "Listening for wake word" : "No microphone signal";
-  // system status pill
-  let st = ["OPTIMAL", "good"];
-  if (ol.up === false) st = ["BRAIN OFFLINE", "bad"]; else if (!P.mic_ok && !P.muted) st = ["CHECK MICROPHONE", "warn"]; else if (s.cpu > 90) st = ["HIGH LOAD", "warn"];
-  $("sys-text").textContent = st[0]; $("sys-text").className = st[1];
-  $("sys-dot").style.color = $("sys-dot").style.background = `var(--${st[1] === "good" ? "green" : st[1] === "warn" ? "amber" : "red"})`;
+  const s = S, convo = s.convo || [], today = new Date(), iso = isoDay(today);
+  // top readouts
+  if (s.weather) put("wx", s.weather.temp != null ? `<b>${s.weather.temp}°</b>${esc(s.weather.desc)}` : "", false);
+  put("mail", s.unread == null ? "" : `<b>${s.unread}</b>unread`, false);
+  put("net", s.online === false ? `<b class="bad">offline</b>` : "", false);
 
-  $("core").innerHTML = [
-    ["brain", "var(--cyan)", "AI Core", ol.up === false ? "Ollama offline" : ol.loaded ? "Active on GPU" : "Ready", ol.up === false ? "bad" : "good"],
-    ["db", "var(--violet)", "Memory", `${(s.memory || []).length} facts stored`, "muted"],
-    ["mic", "var(--cyan)", "Voice", micText, P.mic_ok || P.muted ? "good" : "warn"],
-    ["spark", "var(--orange)", "Claude Code", {linked: "Linked · subscription", blocked: "Blocked · API key set", missing: "Not installed"}[s.claude] || "-", s.claude === "linked" ? "good" : "warn"],
-    ["mail", "var(--red)", "Gmail", s.unread == null ? "Not connected" : `${s.unread} unread · read-only`, s.unread == null ? "muted" : "good"],
-  ].map(([i, c, t, sub, cls]) => `<div class="row">${icon(i, c)}<div><b>${t}</b><small class="${cls}">${esc(sub)}</small></div></div>`).join("");
+  // hero: the latest exchange
+  const lastYou = [...convo].reverse().find(m => m.who === "you"), lastJ = [...convo].reverse().find(m => m.who === "jarvis");
+  put("heard", lastYou ? esc(lastYou.text) : "", false);
+  const greet = `Good ${today.getHours() < 12 ? "morning" : today.getHours() < 18 ? "afternoon" : "evening"}${s.user ? ", " + esc(s.user) : ""}. Say “hey jarvis”, or type below.`;
+  if (put("reply", lastJ ? esc(lastJ.text) : greet, false)) { const r = $("reply"); r.classList.remove("rise"); void r.offsetWidth; r.classList.add("rise"); }
+  put("chips", chips(lastJ && lastJ.actions));
 
-  const feed = s.feed || [];
-  $("feed").innerHTML = feed.length ? feed.slice(0, 7).map(f => {
-    const [ic, col] = CAT[f.category] || CAT.Other, args = Object.values(f.args || {}).join(", ");
-    return `<div class="fi">${icon(ic, col)}<div><b>${esc(f.tool.replace(/_/g, " "))}${args ? " · " + esc(args) : ""}</b><small>${esc(f.result)}</small></div>
-      <span class="tag" style="color:${col}">${f.t.startsWith(today) ? f.t.slice(11, 16) : f.t.slice(5, 10)}</span></div>`;
-  }).join("") : `<div class="empty">No activity yet. Ask Jarvis something.</div>`;
-
-  const usage = s.usage || {};
-  $("tools").innerHTML = Object.keys(CAT).filter(k => k !== "Other").map(k => {
-    const [ic, col] = CAT[k], u = usage[k] || {};
-    return `<div class="tool ${u.active ? "active" : ""}" style="color:${col}"><div class="h">${icon(ic, col)}<div style="color:var(--text)"><b>${k}</b><br>
-      <small style="color:${u.active ? col : "var(--muted)"}">● ${u.active ? "Active" : "Standby"}</small></div></div>
-      <small class="muted">${u.count ? `${u.count} today · last ${u.last}` : "not used today"}</small></div>`;
-  }).join("");
-
-  // timeline: today's reminders + tasks due today or overdue
+  // today
+  put("day", String(today.getDate()), false);
+  put("month", today.toLocaleDateString("en-GB", {weekday: "long"}) + ", " + today.toLocaleDateString("en-GB", {month: "long"}), false);
+  put("wxline", s.weather && s.weather.temp != null ? `${s.weather.temp}° and ${esc(s.weather.desc)} in ${esc(s.weather.place)}` : "", false);
   const items = [];
-  (s.reminders || []).forEach(r => { if (new Date(r.due * 1000).toISOString().slice(0, 10) <= today || r.kind === "timer")
-    items.push({time: new Date(r.due * 1000).toLocaleTimeString("en-GB", {hour: "2-digit", minute: "2-digit"}), text: (r.kind === "timer" ? "Timer " : "") + (r.text || ""), right: rel(r.due), color: "var(--amber)", sort: r.due}); });
-  (s.tasks || []).filter(t => !t.done && t.due && t.due <= today).forEach(t =>
-    items.push({time: t.overdue ? "Overdue" : "Today", text: t.text, right: t.overdue ? t.due.slice(5) : "due", color: t.overdue ? "var(--red)" : "var(--cyan)", sort: t.overdue ? 0 : 1}));
+  (s.reminders || []).forEach(r => items.push(r.kind === "timer"
+    ? {sort: r.due, cls: "live", when: "timer", what: r.text || "Timer", tag: left(r.due)}
+    : {sort: r.due, cls: "", when: hhmm(r.due), what: r.text, tag: isoDay(new Date(r.due * 1000)) === iso ? "today" : new Date(r.due * 1000).toLocaleDateString("en-GB", {weekday: "short"})}));
+  (s.tasks || []).filter(t => !t.done && t.due && t.due <= iso).forEach(t => items.push(
+    {sort: t.overdue ? 0 : 1, cls: t.overdue ? "over" : "", when: t.overdue ? "overdue" : "due", what: t.text, tag: t.overdue ? t.due.slice(5) : "today"}));
   items.sort((a, b) => a.sort - b.sort);
-  $("timeline").innerHTML = items.length ? items.slice(0, 5).map(x => `<div class="tl"><small>${esc(x.time)}</small><i style="background:${x.color};color:${x.color}"></i><b>${esc(x.text)}</b><small>${esc(x.right)}</small></div>`).join("")
-    : `<div class="empty" style="padding:20px">Nothing due today.</div>`;
+  const agenda = items.length ? items.slice(0, 6).map(x => `<div class="item ${x.cls}"><span class="when">${esc(x.when)}</span><span class="what">${esc(x.what)}</span><span class="tag">${esc(x.tag)}</span></div>`).join("")
+    : `<p class="empty">Nothing due today.${s.open_tasks ? ` ${s.open_tasks} open task${s.open_tasks > 1 ? "s" : ""} later on.` : ""}</p>`;
+  put("agenda", agenda, !items.some(x => x.cls === "live"));  // a ticking timer shouldn't replay the entrance
 
-  const turns = (s.convo || []).filter(m => m.who === "you").length;
-  $("memstats").innerHTML = `<small>Memories</small><b>${(s.memory || []).length}</b><small>Session turns</small><b>${turns}</b><small>Tool calls today</small><b>${s.calls_today || 0}</b>`;
-  drawConstellation((s.memory || []).length);
-
-  const g = s.gpu;
-  $("rings").innerHTML = ringSvg("CPU", s.cpu, "#3fd8ff") + ringSvg("RAM", s.ram, "#2a9dff") +
-    ringSvg("GPU", g ? g.used / g.total * 100 : null, "#a98bff", g ? `${(g.used / 1024).toFixed(1)} GB` : "") + ringSvg("DISK", s.disk, "#36e3a2") +
-    (s.battery ? ringSvg("BATT", s.battery.percent, s.battery.percent < 20 ? "#ff5f6f" : "#ffb547", s.battery.plugged ? "plugged" : "") : "");
-
-  const m = s.models || {};
-  $("models").innerHTML = [
-    ["brain", "var(--cyan)", m.brain || "-", ol.up === false ? "Ollama offline" : ol.loaded ? "Loaded · GPU" : "Ollama · ready", ol.up === false ? "bad" : "good"],
-    ["spark", "var(--orange)", "Claude Code", s.claude === "linked" ? "Subscription · no API" : s.claude || "-", s.claude === "linked" ? "good" : "warn"],
-    ["ear", "var(--sky)", `Whisper ${m.stt || ""}`, "Speech to text · CPU", "good"],
-    ["wave", "var(--green)", `Kokoro ${m.voice || ""}`, "Voice · CPU", "good"],
-  ].map(([i, c, t, sub, cls]) => `<div class="row">${icon(i, c)}<div style="min-width:0"><b>${esc(t)}</b><br><small class="${cls}">${esc(sub)}</small></div></div>`).join("");
-
-  // bottom bar
-  const wx = s.weather;
-  $("loc").textContent = wx ? wx.place : "-";
-  $("wx").textContent = wx && wx.temp != null ? `${wx.temp}°C ${wx.desc}` : "unavailable";
-  $("net").textContent = s.online == null ? "-" : s.online ? "Online" : "Offline";
-
-  // nav counts + other views
-  $("n-convo").textContent = (s.convo || []).length;
-  $("n-tasks").textContent = s.open_tasks || 0;
-  $("n-memory").textContent = (s.memory || []).length;
-  $("n-activity").textContent = s.calls_today || 0;
-  renderLists();
-}
-let lastConvo = -1;
-function renderLists() {
-  const s = S, c = s.convo || [];
-  if (c.length !== lastConvo) {
-    lastConvo = c.length;
-    $("convo").innerHTML = c.length ? c.map(m => `<div class="msg ${m.who}">${esc(m.text)}<small>${m.who === "you" ? "You" : "Jarvis"} · ${m.t}</small></div>`).join("")
-      : `<div class="empty">Say "hey jarvis" or type a command at the top.</div>`;
-    $("convo").scrollTop = 1e9;
-  }
-  const tasks = (s.tasks || []).slice().sort((a, b) => (a.done - b.done) || String(a.due || "9").localeCompare(String(b.due || "9")));
-  $("tasklist").innerHTML = tasks.length ? tasks.map(t => `<div class="row" style="${t.done ? "opacity:.5" : ""}">${icon(t.done ? "check" : "clock", t.overdue && !t.done ? "var(--red)" : "var(--cyan)")}
-    <div style="flex:1"><b style="${t.done ? "text-decoration:line-through" : ""}">${esc(t.text)}</b><small class="${t.overdue && !t.done ? "bad" : "muted"}">${t.done ? "done" : t.due ? (t.overdue ? "overdue since " : "due ") + t.due : "no due date"}</small></div></div>`).join("")
-    : `<div class="empty">No tasks yet. Try "add task submit VR report on Friday".</div>`;
-  const mem = s.memory || [];
-  $("memlist").innerHTML = mem.length ? mem.map(f => `<div class="row">${icon("db", "var(--violet)")}<div><b>${esc(f)}</b></div></div>`).join("")
-    : `<div class="empty">Nothing remembered yet. Try "remember that my thesis checkpoint is December 18".</div>`;
+  // recent actions
   const feed = s.feed || [];
-  $("actlist").innerHTML = feed.length ? feed.map(f => { const [ic, col] = CAT[f.category] || CAT.Other;
-    return `<div class="row">${icon(ic, col)}<div style="flex:1;min-width:0"><b>${esc(f.tool.replace(/_/g, " "))} <span class="muted">${esc(JSON.stringify(f.args))}</span></b><small class="muted">${esc(f.result)}</small></div><small class="dim">${f.t.replace("T", " ")}</small></div>`; }).join("")
-    : `<div class="empty">No tool calls yet.</div>`;
+  put("actions", feed.length ? feed.slice(0, 6).map(f => `<div class="act"><b>${esc(TOOLNAME(f.tool))}${argText(f.args) ? ` · ${esc(argText(f.args))}` : ""}</b><time>${f.t.slice(11, 16)}</time><p>${esc(f.result)}</p></div>`).join("")
+    : `<p class="empty">Nothing yet. Every action Jarvis takes shows up here.</p>`);
+
+  // system
+  const gp = s.gpu, ol = s.ollama || {}, m = s.models || {};
+  const meter = (label, v, txt) => `<span>${label}</span><div class="meter"><i style="width:${Math.max(0, Math.min(100, v || 0))}%"></i></div><b>${txt ?? pct(v)}</b>`;
+  put("sys", meter("CPU", s.cpu) + meter("RAM", s.ram) + (gp ? meter("GPU", gp.used / gp.total * 100, `${(gp.used / 1024).toFixed(1)} GB`) : "")
+    + (s.battery ? meter("BAT", s.battery.percent, s.battery.percent + "%" + (s.battery.plugged ? " ⚡" : "")) : "")
+    + `<div class="models">${esc(m.brain || "")} · <span class="${ol.up === false ? "bad" : ""}">${ol.up === false ? "Ollama offline" : ol.loaded ? "on GPU" : "ready"}</span> · whisper ${esc(m.stt || "")} · ${s.claude === "linked" ? "Claude linked" : "no Claude"}</div>`, false);
+
+  // conversation page
+  if (put("convo", convo.length ? convo.map(c => c.who === "you" ? `<div class="msg you">${esc(c.text)}<small>${c.t}</small></div>`
+    : `<div class="msg jarvis">${esc(c.text)}${c.actions && c.actions.length ? `<div class="chips">${chips(c.actions)}</div>` : ""}<small>${c.t}</small></div>`).join("")
+    : `<p class="empty">Nothing said yet this session.</p>`)) $("convo-scroll").scrollTop = 1e9;
+
+  // tasks
+  const tasks = (s.tasks || []).slice().sort((a, b) => (a.done - b.done) || String(a.due || "9").localeCompare(String(b.due || "9")));
+  put("tasklist", tasks.length ? tasks.map(t => `<div class="row ${t.done ? "done" : ""}"><button class="check press" data-task="${esc(t.text)}" ${t.done ? "disabled" : ""}><svg class="i" style="width:14px;height:14px"><use href="#i-check"/></svg></button>
+      <div class="grow">${esc(t.text)}<span class="sub ${t.overdue && !t.done ? "bad" : ""}">${t.done ? "done" : t.due ? (t.overdue ? "overdue since " : "due ") + t.due : "no due date"}</span></div></div>`).join("")
+    : `<p class="empty">No tasks yet. Try “add a task to submit the VR report on Friday”.</p>`);
+
+  // memory
+  const mem = s.memory || [];
+  put("memlist", mem.length ? mem.map(f => `<div class="row"><div class="grow">${esc(f.replace(/ \(noted [\d-]+\)$/, ""))}<span class="sub">${esc((f.match(/noted ([\d-]+)/) || [, ""])[1])}</span></div><button class="x press" data-forget="${esc(f)}" title="Forget this"><svg class="i"><use href="#i-x"/></svg></button></div>`).join("")
+    : `<p class="empty">Nothing remembered yet. Try “remember that my thesis checkpoint is December 18”.</p>`);
+
+  // activity
+  put("actlist", feed.length ? feed.map(f => `<div class="row"><span class="mono dim">${f.t.replace("T", " ")}</span><b>${esc(TOOLNAME(f.tool))}</b><span class="muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(argText(f.args))}${argText(f.args) ? " → " : ""}${esc(f.result)}</span></div>`).join("")
+    : `<p class="empty">No actions yet.</p>`);
 }
 
-/* memory constellation: one star per remembered fact */
-function drawConstellation(n) {
-  const cv = $("constellation"), w = cv.clientWidth, h = cv.clientHeight, dpr = devicePixelRatio || 1, c = cv.getContext("2d");
-  if (!w || !h) return;
-  if (cv.width !== w * dpr) { cv.width = w * dpr; cv.height = h * dpr; }
-  c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
-  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const stars = Array.from({length: Math.max(3, Math.min(n, 40))}, () => [10 + rnd() * (w - 20), 10 + rnd() * (h - 20)]);
-  c.strokeStyle = "rgba(63,216,255,.35)"; c.lineWidth = 0.8;
-  stars.forEach((p, i) => { if (i) { const q = stars[Math.floor(rnd() * i)]; c.beginPath(); c.moveTo(p[0], p[1]); c.lineTo(q[0], q[1]); c.stroke(); } });
-  stars.forEach((p, i) => { c.fillStyle = i < n ? "#bfefff" : "rgba(127,152,182,.4)"; c.shadowColor = "#3fd8ff"; c.shadowBlur = i < n ? 8 : 0;
-    c.beginPath(); c.arc(p[0], p[1], i < n ? 2.2 : 1.4, 0, Math.PI * 2); c.fill(); });
-  c.shadowBlur = 0;
+/* commands page, built once */
+async function buildCommands() {
+  const groups = await api.commands();
+  $("cmd-count").textContent = `${groups.reduce((n, g) => n + g.tools, 0)} commands in ${groups.length} groups. Click any phrase to run it.`;
+  put("groups", groups.map(g => `<div class="card group"><header><b>${esc(g.name)}</b><span>${g.tools ? g.tools + (g.tools > 1 ? " tools" : " tool") : ""}</span></header>
+    <div class="ex">${g.examples.map(e => `<button class="press" data-say="${esc(e)}">${esc(e)}</button>`).join("")}</div></div>`).join(""));
 }
 
-/* ---------- controls ---------- */
-const QUICK = [["bolt", "Morning briefing", "good morning"], ["check", "What's due this week?", "what's due this week"],
-  ["cloud", "Weather tomorrow", "what's the weather tomorrow"], ["cpu", "System status", "how's my battery and memory"]];
-$("quick").innerHTML = QUICK.map(([i, label], k) => `<button data-k="${k}"><svg class="i" style="color:var(--cyan)"><use href="#i-${i}"/></svg>${label}</button>`).join("");
-$("quick").onclick = e => { const b = e.target.closest("button"); if (b) send(QUICK[b.dataset.k][2]); };
-function send(text) { if (api && text.trim()) { api.send(text); go("convo"); } }
+/* controls */
+function send(text) { if (api && text.trim()) { api.send(text.trim()); go("home"); } }
 $("cmd").addEventListener("keydown", e => { if (e.key === "Enter") { send(e.target.value); e.target.value = ""; } });
-$("micbtn").onclick = $("talkbtn").onclick = () => api && api.talk();
+document.addEventListener("keydown", e => { if (e.key === "/" && document.activeElement !== $("cmd")) { e.preventDefault(); go("home"); $("cmd").focus(); } });
+$("talk").onclick = $("talk2").onclick = () => api && api.talk();
+$("brief").onclick = () => send("good morning");
 $("mutebtn").onclick = () => api && api.set_muted(!P.muted);
-$("briefbtn").onclick = () => send("good morning");
 $("hidebtn").onclick = () => api && api.hide();
 $("vaultbtn").onclick = () => api && api.open_vault();
+document.addEventListener("click", async e => {
+  const say = e.target.closest("[data-say]"), task = e.target.closest("[data-task]"), forget = e.target.closest("[data-forget]");
+  if (say) send(say.dataset.say);
+  if (task && !task.disabled) { await api.complete_task(task.dataset.task); refresh(); }
+  if (forget) { await api.forget(forget.dataset.forget.replace(/ \(noted [\d-]+\)$/, "")); refresh(); }
+});
 
 async function refresh() { try { S = await api.state(); render(); } catch (e) { console.log(e); } }
 window.addEventListener("pywebviewready", () => {
   api = window.pywebview.api;
-  refresh(); setInterval(refresh, 1000); setInterval(pulse, 100);
+  buildCommands(); refresh(); setInterval(refresh, 1000); setInterval(pulse, 100);
 });
 </script>
 </body>

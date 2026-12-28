@@ -69,6 +69,7 @@ RULES: list[tuple[re.Pattern, callable]] = [
 
 TIME = re.compile(r"^(?:what(?:'s| is) the time|what time is it|time|got the time)(?: now| right now)?$")
 REPEAT = re.compile(r"^(?:say (?:that|it) again|repeat(?: that)?|what did you (?:just )?say|come again|pardon)$")
+COPY = re.compile(r"^copy (?:that|it|this|what you (?:just )?said)(?: to (?:the|my) clipboard)?$")
 HELP = re.compile(r"^(?:help|what can you do|what are your commands|what can i (?:say|ask)|what do you do)$")
 
 HELP_TEXT = ("I can open apps, folders and websites, control volume, music and brightness, take screenshots, "
@@ -87,6 +88,8 @@ def route(text: str, last_reply: str = "") -> tuple[str, dict] | str | None:
         return last_reply or "I haven't said anything yet, sir."
     if HELP.match(t):
         return HELP_TEXT
+    if COPY.match(t):
+        return ("copy_to_clipboard", {"text": last_reply}) if last_reply else "There's nothing to copy yet, sir."
     for rx, make in RULES:
         if m := rx.match(t):
             return make(m)

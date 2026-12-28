@@ -56,6 +56,31 @@ Ctrl+Alt+J is push-to-talk. Saying "hey jarvis" or pressing Ctrl+Alt+J while it 
 The tray icon shows the state (grey idle, blue listening, amber thinking, green speaking, red muted) and has
 a "Mute microphone" switch.
 
+More commands (the full list, with phrases you can click, is on the dashboard's **Commands** page):
+
+| Say | What happens |
+|---|---|
+| "what's 15 percent of 240", "convert 100 euros to dollars" | Exact maths and today's exchange rate |
+| "how many days until January 15", "what's the date" | Date arithmetic |
+| "what's the news", "any tech news" | BBC headlines |
+| "take a screenshot", "brightness to 60", "show the desktop" | Screen |
+| "what's on my clipboard", "copy that" | Clipboard |
+| "find my CV", "open the second one", "where's my latest download" | Files (programs are only shown, never run) |
+| "play lofi on YouTube", "search Spotify for Daft Punk" | Media |
+| "start a focus session" | 25-minute Pomodoro with a break reminder |
+| "what did I note today", "search my notes for thesis" | Obsidian notes |
+| "do any of my projects have uncommitted changes" | Read-only git status of the projects folder |
+| "put the computer to sleep", "shut down the PC" | Asks first; say "confirm" |
+| "say that again", "what can you do" | Conversation helpers |
+
+## Precision
+
+Common short commands (volume, mute, media, timers, time, date, screenshot) are matched exactly by
+`src/jarvis/router.py` and never reach the model. For everything else, `src/jarvis/tools/select.py`
+gives the model only the tools that fit the request (about 5 instead of 51), which keeps a 4B model
+accurate and the prompt short. `evals/commands.py` checks 64 spoken commands against the exact tool and
+arguments they should produce; results are in `evals/RESULTS.md` (currently 64/64).
+
 ## Safety
 
 Every tool has a tier (`src/jarvis/tools/__init__.py`). Safe tools run at once, confirm tools (locking the PC,

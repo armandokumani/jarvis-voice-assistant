@@ -1,5 +1,8 @@
 # Jarvis settings. Paths may use ~ for your home folder.
 
+[user]
+name = "Armando"         # how the dashboard greets you
+
 [brain]
 model = "qwen3:4b-instruct"
 keep_alive = "1h"          # how long Ollama keeps the model in VRAM after the last request

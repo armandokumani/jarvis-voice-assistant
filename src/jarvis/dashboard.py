@@ -24,17 +24,41 @@ from .tools.daily import SCHED, WMO, forecast
 
 UI = Path(__file__).parent / "ui" / "index.html"
 
-CATEGORIES = {
-    "PC Control": ["open_app", "open_folder", "open_website", "set_volume", "change_volume", "mute",
-                   "media_control", "system_status", "top_processes", "lock_pc", "close_app"],
-    "Memory": ["remember", "forget", "add_note"],
-    "Tasks": ["add_task", "list_tasks", "complete_task"],
-    "Timers": ["set_timer", "set_reminder", "list_reminders", "cancel_reminder"],
-    "Weather": ["weather", "morning_briefing"],
-    "Web Search": ["web_search"],
-    "Claude Code": ["ask_claude"],
-    "Gmail": ["check_email", "read_email"],
-}
+# The Commands page: every group of tools, with phrases that work. Clicking a phrase runs it.
+COMMANDS = [
+    ("Apps & web", "open", ["open_app", "open_folder", "open_website", "close_app", "google_search"],
+     ["Open Chrome", "Open my downloads folder", "Open YouTube", "Close Spotify", "Google the best budget laptops"]),
+    ("Sound & music", "sound", ["set_volume", "change_volume", "mute", "media_control", "play_on_youtube", "search_spotify"],
+     ["Volume to 40", "Turn it up", "Mute", "Next song", "Pause", "Play lofi hip hop on YouTube", "Search Spotify for Daft Punk"]),
+    ("Screen & PC", "screen", ["take_screenshot", "set_brightness", "change_brightness", "show_desktop",
+                               "read_clipboard", "copy_to_clipboard", "system_status", "top_processes"],
+     ["Take a screenshot", "Brightness to 60", "Make the screen dimmer", "Show the desktop",
+      "What's on my clipboard?", "How's my battery?", "What's using my RAM?"]),
+    ("Power", "power", ["lock_pc", "sleep_pc", "restart_pc", "shutdown_pc", "cancel_shutdown"],
+     ["Lock the computer", "Put the computer to sleep", "Shut down the PC", "Cancel the shutdown"]),
+    ("Files", "files", ["find_file", "open_found_file", "latest_download"],
+     ["Find my CV", "Open the second one", "Where's my latest download?"]),
+    ("Memory & notes", "memory", ["remember", "forget", "add_note", "read_daily_note", "search_notes"],
+     ["Remember that my thesis checkpoint is December 18", "Note: buy a new charger", "What did I note today?",
+      "Search my notes for thesis", "Forget my bike code"]),
+    ("Tasks", "tasks", ["add_task", "list_tasks", "complete_task"],
+     ["Add a task to submit the VR report on Friday", "What's due this week?", "Mark the VR report as done"]),
+    ("Time", "time", ["set_timer", "set_reminder", "list_reminders", "cancel_reminder", "start_focus",
+                      "days_until", "date_info"],
+     ["Set a timer for 10 minutes", "Remind me to call mum at 6pm", "Start a focus session",
+      "How many days until January 15?", "What's the date?", "What time is it?"]),
+    ("Weather & news", "weather", ["weather", "news_headlines", "morning_briefing"],
+     ["What's the weather tomorrow?", "Will it rain on Saturday?", "What's the news?", "Any tech news?", "Good morning"]),
+    ("Maths & money", "math", ["calculate", "convert_currency"],
+     ["What's 17 times 23?", "What's 15 percent of 240?", "Convert 100 euros to dollars"]),
+    ("Web & Claude", "web", ["web_search", "ask_claude"],
+     ["Who won the last Champions League final?", "Search the web for budget laptops",
+      "Ask Claude what the newest commit in stegi-rentals does"]),
+    ("Projects", "dev", ["git_status"], ["Do any of my projects have uncommitted changes?", "Git status of stegi"]),
+    ("Gmail", "mail", ["check_email", "read_email"], ["Any new emails?", "Did my professor email me?", "Read me the first one"]),
+    ("Conversation", "talk", [], ["Say that again", "What can you do?", "That's all", "Stop"]),
+]
+CATEGORIES = {name: tools for name, _, tools, _ in COMMANDS}
 CATEGORY_OF = {tool: cat for cat, tools in CATEGORIES.items() for tool in tools}
 
 
@@ -76,8 +100,10 @@ class Core:
     def add(self, who: str, text: str):
         self.convo.append({"who": who, "text": text, "t": datetime.now().strftime("%H:%M")})
 
-    def speak(self, text: str):
+    def speak(self, text: str, actions: list | None = None):
         self.add("jarvis", text)
+        if actions:
+            self.convo[-1]["actions"] = actions
         self.mouth.say(text)
 
     def respond(self, text: str):
@@ -89,7 +115,8 @@ class Core:
                 reply = self.brain.handle(text, say=self.speak)
             except Exception:
                 reply = "Something went wrong on my end, sir."
-        self.speak(reply)
+            actions = [{"tool": c["tool"], "args": c["args"]} for c in self.brain.turn_calls]
+        self.speak(reply, actions)
         return reply
 
 
@@ -110,7 +137,8 @@ class Api:
         if level > 0.004:
             c.last_signal = time.time()
         muted = bool(c.ears and c.ears.muted)
-        return {"level": level, "status": "muted" if muted else c.status, "muted": muted,
+        return {"level": level, "out": c.mouth.level if c.mouth else 0.0,
+                "status": "muted" if muted else c.status, "muted": muted,
                 "mic_ok": c.ears is not None and time.time() - c.last_signal < 15}
 
     def state(self) -> dict:
@@ -123,7 +151,17 @@ class Api:
             "ram": psutil.virtual_memory().percent,
             "battery": {"percent": round(bat.percent), "plugged": bat.power_plugged} if bat else None,
             "uptime": int(time.time() - c.started),
+            "user": CFG.get("user", {}).get("name", ""),
         }
+
+    def commands(self) -> list[dict]:
+        return [{"name": n, "icon": i, "tools": len(t), "examples": e} for n, i, t, e in COMMANDS]
+
+    def complete_task(self, text: str) -> str:
+        return vault.complete_task(text)
+
+    def forget(self, fact: str) -> str:
+        return vault.forget(fact)
 
     def send(self, text: str):
         text = (text or "").strip()

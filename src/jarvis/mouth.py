@@ -31,6 +31,7 @@ class Mouth:
         self.audio: queue.Queue[tuple[int, np.ndarray]] = queue.Queue()
         self.busy = 0  # sentences queued, being synthesized, or playing
         self.saying = ""  # everything in the current reply, so the ears can recognise their own echo
+        self.level = 0.0  # loudness of the chunk playing now, for the dashboard
         self.lock = threading.Lock()
         self._synth("Ready.")  # the first synthesis is slow, so do it before anyone is waiting
         self.out = sd.OutputStream(samplerate=RATE, channels=1, dtype="float32")
@@ -91,5 +92,8 @@ class Mouth:
             for i in range(0, len(audio), CHUNK):
                 if gen != self.gen:
                     break
-                self.out.write(audio[i:i + CHUNK].reshape(-1, 1))
+                chunk = audio[i:i + CHUNK]
+                self.level = float(np.sqrt(np.mean(chunk ** 2)))
+                self.out.write(chunk.reshape(-1, 1))
+            self.level = 0.0
             self._count(-1)

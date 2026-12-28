@@ -117,6 +117,13 @@ CASES = [
     ("volume to 75 please", "set_volume", num("level", lambda v: v == 75)),
     ("what's the date", "date_info", ok),
     ("could you take a screenshot for me", "take_screenshot", ok),
+    ("why is my laptop so slow", "top_processes", ok),
+    ("is my laptop charging", "system_status", ok),
+    ("open notepad", "open_app", has("name", "notepad")),
+    ("remind me in 20 minutes to check the oven", "set_reminder",
+     lambda a: "oven" in a.get("text", "").lower() and "20" in a.get("when", "")),
+    ("what's the square root of 144", "calculate", calc("12")),
+    ("how much is 50 pounds in euros", "convert_currency", lambda a: float(a.get("amount", 0)) == 50),
 ]
 
 

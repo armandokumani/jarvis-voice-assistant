@@ -15,6 +15,8 @@ def call(tool_name, **args):
 
 
 class FakeOllama:
+    ResponseError = RuntimeError
+
     def __init__(self, *turns):
         self.turns = list(turns)  # each turn: list of tool calls, or a final text
 
@@ -60,9 +62,9 @@ def test_no_cancels_the_pending_tool(brain, monkeypatch):
 
 
 def test_other_request_drops_the_pending_tool(brain, monkeypatch):
-    use(monkeypatch, [call("lock_pc")], "It is sunny.", "Confirm what, sir?")
+    use(monkeypatch, [call("lock_pc")], "Why did the robot cross the road?", "Confirm what, sir?")
     brain.handle("lock it")
-    brain.handle("what's the weather")
+    brain.handle("tell me a joke")
     brain.handle("confirm")  # too late, nothing is pending any more
     assert brain.ran == []
 

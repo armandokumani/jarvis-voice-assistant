@@ -12,3 +12,21 @@
 
 ## 2026-12-28 20:29 all: 64/64 correct (100%), 0.6s per command
 
+
+## 2026-12-28 20:40 all: 63/64 correct (98%), 0.6s per command
+
+- FAIL `what's eating my memory` wanted `top_processes`, got `[]`
+
+## 2026-12-28 20:42 all: 69/70 correct (99%), 0.6s per command
+
+- FAIL `what's the square root of 144` wanted `calculate`, got `[]`
+
+## 2026-12-28 20:43 all: 69/70 correct (99%), 0.6s per command
+
+- FAIL `what's eating my memory` wanted `top_processes`, got `[('system_status', {})]`
+
+## 2026-12-28 20:45 all: 70/70 correct (100%), 0.6s per command
+
+
+## 2026-12-28 20:45 all: 70/70 correct (100%), 0.6s per command
+
