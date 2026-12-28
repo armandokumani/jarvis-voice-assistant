@@ -20,7 +20,7 @@ from winotify import Notification
 
 from .brain import Brain
 from .config import CFG
-from .dashboard import Api, Core, open_window
+from .dashboard import Api, Core, open_window, show
 from .ears import Ears
 from .mouth import Mouth
 from .tools.daily import SCHED
@@ -118,6 +118,7 @@ def voice_loop(core: Core):
     while True:
         how = core.ears.wait_for_wake()
         core.mouth.interrupt()
+        core.show()  # Jarvis waits hidden in the tray; waking it brings the dashboard up
         if how == "clap":
             on_clap(core)
         else:
@@ -126,8 +127,7 @@ def voice_loop(core: Core):
 
 
 def on_clap(core: Core):
-    """Double clap: bring up the dashboard, greet, and open the [clap] startup apps and sites."""
-    core.show()
+    """Double clap: greet, and open the [clap] startup apps and sites."""
     hour = datetime.now().hour
     part = "morning" if hour < 12 else "afternoon" if hour < 18 else "evening"
     opened = []
@@ -158,7 +158,7 @@ def run(hidden: bool = False):
     core.resting = "idle"
     api = Api(core)
     window = open_window(api, hidden=hidden)
-    core.show = lambda: (window.show(), window.maximize())
+    core.show = lambda: show(window)
 
     def set_muted(on: bool):
         if core.ears:
@@ -166,7 +166,7 @@ def run(hidden: bool = False):
             core.set_status(core.status)
 
     tray = Tray(is_muted=lambda: bool(core.ears and core.ears.muted), set_muted=set_muted,
-                on_open=window.show, on_quit=lambda: os._exit(0))
+                on_open=lambda: core.show(), on_quit=lambda: os._exit(0))
     core.on_status = tray.set
     tray.start()
 

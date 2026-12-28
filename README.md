@@ -10,7 +10,8 @@ existing subscription. Jarvis never uses the paid API and refuses to run Claude 
 ## Run it
 
 Double-click the **Jarvis** shortcut on the desktop. The dashboard opens and Jarvis listens for "hey jarvis".
-Closing the window only hides it (Jarvis keeps listening); double-click the tray icon to bring it back.
+Closing the window only hides it: Jarvis keeps listening in the tray, and saying "hey jarvis" (or clapping
+twice, or Ctrl+Alt+J) brings the window back to the front. Double-clicking the tray icon does too.
 To stop Jarvis completely, right-click the tray icon and choose **Quit**. Launching it again while it runs
 just shows the window.
 

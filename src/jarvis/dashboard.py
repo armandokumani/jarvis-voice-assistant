@@ -276,3 +276,37 @@ def open_window(api: Api, hidden: bool = False):
 
     window.events.closing += on_closing
     return window
+
+
+def show(window):
+    """Show the window and put it in front. Windows doesn't let a background app take the focus,
+    so the window would only flash in the taskbar; joining the foreground app's input lets it through."""
+    import ctypes
+    from ctypes import wintypes
+
+    window.show()
+    window.maximize()
+    user32, pid = ctypes.windll.user32, os.getpid()
+    found: list[int] = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def each(hwnd, _):
+        owner, title = wintypes.DWORD(), ctypes.create_unicode_buffer(32)
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        user32.GetWindowTextW(hwnd, title, 32)
+        if owner.value == pid and title.value == "Jarvis" and user32.IsWindowVisible(hwnd):
+            found.append(hwnd)
+        return True
+
+    for _ in range(10):  # the window can take a moment to become visible
+        user32.EnumWindows(each, 0)
+        if found:
+            break
+        time.sleep(0.1)
+    for hwnd in found:
+        front = user32.GetWindowThreadProcessId(user32.GetForegroundWindow(), None)
+        me = ctypes.windll.kernel32.GetCurrentThreadId()
+        user32.AttachThreadInput(front, me, True)
+        user32.BringWindowToTop(hwnd)
+        user32.SetForegroundWindow(hwnd)
+        user32.AttachThreadInput(front, me, False)
