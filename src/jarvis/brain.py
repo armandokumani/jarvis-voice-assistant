@@ -3,6 +3,7 @@
 import json
 import logging
 import re
+import threading
 import time
 from datetime import datetime
 from typing import Callable
@@ -81,8 +82,10 @@ class Brain:
             # Anything else drops the pending action and is handled as a new request.
 
         if m := ASK_CLAUDE.match(text):
-            say("Asking Claude, sir.")
-            return claude.ask_claude(m.group(1).strip())
+            # Claude can take minutes, so it answers in the background and Jarvis stays usable meanwhile.
+            request = m.group(1).strip()
+            threading.Thread(target=lambda: say(claude.ask_claude(request)), daemon=True, name="claude").start()
+            return "Asking Claude, sir. I'll tell you when it answers."
 
         if BRIEFING.match(text):
             facts = self.run_tool("morning_briefing", {})

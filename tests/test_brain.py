@@ -1,5 +1,6 @@
 """Safety tiers and fast paths, with Ollama replaced by a scripted fake."""
 
+import threading
 from types import SimpleNamespace as NS
 
 import pytest
@@ -78,8 +79,11 @@ def test_ask_claude_bypasses_the_local_model(brain, monkeypatch):
     monkeypatch.setattr(claude, "ask_claude", lambda req: f"claude says {req}")
     said = []
     reply = brain.handle("ask Claude what the newest commit in stegi does", say=said.append)
-    assert said == ["Asking Claude, sir."]
-    assert reply == "claude says what the newest commit in stegi does"
+    assert reply.startswith("Asking Claude")
+    for t in threading.enumerate():
+        if t.name == "claude":
+            t.join(2)
+    assert said == ["claude says what the newest commit in stegi does"]
 
 
 def test_claude_refuses_when_api_key_is_set(monkeypatch):

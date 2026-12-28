@@ -42,7 +42,8 @@ def ask_claude(request: str) -> str:
         return "Claude is unreachable, sir. There seems to be no internet connection."
     try:
         out = subprocess.run(
-            [exe, "-p", INSTRUCTIONS + request, "--output-format", "text", "--allowedTools", READ_ONLY_TOOLS],
+            # The prompt goes through stdin: on Windows `claude` is a .cmd shim, and cmd.exe cuts arguments at newlines.
+            [exe, "-p", "--output-format", "text", "--allowedTools", READ_ONLY_TOOLS], input=INSTRUCTIONS + request,
             cwd=PROJECTS, capture_output=True, text=True, encoding="utf-8",
             timeout=CFG["claude"]["timeout_seconds"], creationflags=0x08000000,
         )
