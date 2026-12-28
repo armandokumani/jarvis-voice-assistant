@@ -1,0 +1,133 @@
+"""Feature 3: the local brain (Ollama + tools) with safety tiers, plus fast paths for Claude and the briefing."""
+
+import json
+import logging
+import re
+import time
+from datetime import datetime
+from typing import Callable
+
+import ollama
+
+from . import claude
+from .config import CFG, LOGS, PERSONA
+from .tools import CONFIRM, SAFE, TOOLS, load_all, vault
+
+log = logging.getLogger("jarvis.brain")
+
+YES = re.compile(r"^(confirm(ed)?|yes|yeah|yep|do it|go ahead|please do)\b", re.I)
+NO = re.compile(r"^(no|nope|cancel|don'?t|never ?mind|stop)\b", re.I)
+ASK_CLAUDE = re.compile(r"^(?:please\s+)?(?:ask|tell|get)\s+claude(?:\s+to)?[\s,:]+(.+)", re.I | re.S)
+BRIEFING = re.compile(r"^(good morning|morning|brief me|(give me )?(my|the) (morning )?briefing)\b", re.I)
+WAKE_PREFIX = re.compile(r"^\W*(hey|hi|okay|ok)?[\s,]*jarvis\W*", re.I)
+
+
+def clean_reply(text: str) -> str:
+    text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)
+    text = re.sub(r"[*_#`]+", "", text)
+    text = re.sub(r"https?://\S+", "", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+class Brain:
+    def __init__(self):
+        load_all()
+        self.cfg = CFG["brain"]
+        self.history: list[list] = []  # one list of messages per exchange
+        self.last = 0.0
+        self.pending: tuple[str, dict] | None = None  # (tool name, args) waiting for "confirm"
+        self.tool_log = open(LOGS / "tools.jsonl", "a", encoding="utf-8")
+
+    def warm_up(self):
+        """Load the model into VRAM so the first real request is fast."""
+        ollama.generate(model=self.cfg["model"], prompt="", keep_alive=self.cfg["keep_alive"])
+
+    def system_prompt(self) -> str:
+        now = datetime.now()
+        memory = vault.memory_text().strip() or "(nothing yet)"
+        return (f"{PERSONA}\nCurrent date and time: {now:%A %d %B %Y}, {now.hour % 12 or 12}:{now:%M} {now:%p}. "
+                f"Home: {CFG['weather']['place']}.\n\nThings you remember about him:\n{memory}")
+
+    def run_tool(self, name: str, args: dict) -> str:
+        t = TOOLS.get(name)
+        if t is None:
+            return f"There is no tool called {name}."
+        try:
+            result = str(t.fn(**args))
+        except Exception as e:
+            log.exception("tool %s failed", name)
+            result = f"The tool failed: {e}"
+        self.tool_log.write(json.dumps({"t": datetime.now().isoformat(timespec="seconds"), "tool": name,
+                                        "args": args, "result": result[:500]}) + "\n")
+        self.tool_log.flush()
+        return result
+
+    def handle(self, text: str, say: Callable[[str], None] = lambda s: None) -> str:
+        """Answer one utterance. `say` speaks interim messages (like "Asking Claude") before the final reply."""
+        text = WAKE_PREFIX.sub("", text).strip()
+        if not text:
+            return "Yes, sir?"
+        if time.time() - self.last > self.cfg["history_reset_minutes"] * 60:
+            self.history.clear()
+        self.last = time.time()
+
+        if self.pending:
+            name, args = self.pending
+            self.pending = None
+            if YES.match(text):
+                return clean_reply(self.run_tool(name, args)) or "Done, sir."
+            if NO.match(text):
+                return "Very well, I won't."
+            # Anything else drops the pending action and is handled as a new request.
+
+        if m := ASK_CLAUDE.match(text):
+            say("Asking Claude, sir.")
+            return claude.ask_claude(m.group(1).strip())
+
+        if BRIEFING.match(text):
+            facts = self.run_tool("morning_briefing", {})
+            return self.chat(f"Give me my morning briefing in up to five short spoken sentences, from these facts:\n{facts}",
+                             tools=False)
+
+        return self.chat(text)
+
+    def chat(self, text: str, tools: bool = True) -> str:
+        # History keeps tool calls and results, so the model keeps seeing that answers come from tools.
+        history = [m for turn in self.history for m in turn]
+        msgs = [{"role": "system", "content": self.system_prompt()}, *history, {"role": "user", "content": text}]
+        start = len(msgs) - 1
+        fns = [t.fn for t in TOOLS.values()] if tools else None
+        reply = ""
+        for _ in range(4):  # at most 4 rounds of tool calls per request
+            resp = ollama.chat(model=self.cfg["model"], messages=msgs, tools=fns,
+                               keep_alive=self.cfg["keep_alive"], options={"temperature": 0.3})
+            msg = resp.message
+            calls = msg.tool_calls or []
+            if not calls:
+                reply = msg.content or ""
+                break
+            msgs.append(msg)
+            for call in calls:
+                name, args = call.function.name, dict(call.function.arguments or {})
+                tool = TOOLS.get(name)
+                if tool and tool.tier == CONFIRM:
+                    self.pending = (name, args)
+                    action = tool.describe(args) if tool.describe else name.replace("_", " ")
+                    reply = f"Shall I {action}, sir? Say confirm."
+                    break
+                if tool and tool.tier != SAFE:
+                    result = "That action is blocked."
+                else:
+                    result = self.run_tool(name, args)
+                log.info("tool %s(%s) -> %s", name, args, result[:200])
+                msgs.append({"role": "tool", "content": result, "tool_name": name})
+            if self.pending:
+                break
+        else:
+            reply = reply or "I'm going in circles, sir. Could you rephrase that?"
+
+        reply = clean_reply(reply) or "Done, sir."
+        if tools:
+            self.history.append(msgs[start:] + [{"role": "assistant", "content": reply}])
+            self.history = self.history[-self.cfg["history_turns"]:]
+        return reply

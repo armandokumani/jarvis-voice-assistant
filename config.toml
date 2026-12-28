@@ -1,0 +1,46 @@
+# Jarvis settings. Paths may use ~ for your home folder.
+
+[brain]
+model = "qwen3:4b-instruct"
+keep_alive = "1h"          # how long Ollama keeps the model in VRAM after the last request
+history_turns = 6          # recent exchanges kept as context
+history_reset_minutes = 5  # forget the conversation after this much silence
+
+[voice]
+voice = "bm_george"        # Kokoro British male voices: bm_george, bm_lewis, bm_daniel, bm_fable
+speed = 1.05
+wake_threshold = 0.5       # 0..1, raise it if Jarvis wakes up by accident
+hotkey = "ctrl+alt+j"      # push-to-talk / interrupt
+
+[vault]
+path = "~/Documents/JarvisVault"
+
+[weather]
+place = "Athens"
+latitude = 37.98
+longitude = 23.73
+
+[paths]
+projects = "~/OneDrive/Attachments/Desktop/projects"
+
+[claude]
+timeout_seconds = 300
+
+# Spoken name -> what to launch. Anything not listed is matched against the Start menu.
+[apps]
+"vs code" = "Visual Studio Code"
+"code" = "Visual Studio Code"
+"chrome" = "Google Chrome"
+"browser" = "Google Chrome"
+"terminal" = "Terminal"
+"files" = "File Explorer"
+"explorer" = "File Explorer"
+"obsidian" = "Obsidian"
+
+[sites]
+youtube = "https://www.youtube.com"
+github = "https://github.com"
+gmail = "https://mail.google.com"
+"claude" = "https://claude.ai"
+"e-class" = "https://eclass.unipi.gr"
+"eclass" = "https://eclass.unipi.gr"
