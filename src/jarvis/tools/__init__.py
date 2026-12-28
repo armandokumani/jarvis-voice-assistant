@@ -16,16 +16,17 @@ class Tool:
     fn: Callable
     tier: str
     describe: Callable[[dict], str] | None  # spoken description used when asking for confirmation
+    direct: bool  # the result is already a sentence Jarvis can say, so no second model call is needed
 
 
 TOOLS: dict[str, Tool] = {}
 
 
-def tool(tier: str = SAFE, describe: Callable[[dict], str] | None = None):
+def tool(tier: str = SAFE, describe: Callable[[dict], str] | None = None, direct: bool = False):
     """Register a function as a tool. Ollama builds the schema from its signature and Google-style docstring."""
 
     def wrap(fn):
-        TOOLS[fn.__name__] = Tool(fn, tier, describe)
+        TOOLS[fn.__name__] = Tool(fn, tier, describe, direct)
         return fn
 
     return wrap

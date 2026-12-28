@@ -38,7 +38,7 @@ def _best(name: str, choices, cutoff=0.6) -> str | None:
     return close[0] if close else None
 
 
-@tool()
+@tool(direct=True)
 def open_app(name: str) -> str:
     """Open an application by name, for example "VS Code", "Spotify" or "calculator".
 
@@ -74,7 +74,7 @@ def _known_folders() -> dict[str, Path]:
     return folders
 
 
-@tool()
+@tool(direct=True)
 def open_folder(name: str) -> str:
     """Open a folder in File Explorer: downloads, documents, desktop, pictures, projects, or one of the project folders by name.
 
@@ -90,7 +90,7 @@ def open_folder(name: str) -> str:
     return f"Opened the {match} folder."
 
 
-@tool()
+@tool(direct=True)
 def open_website(site: str) -> str:
     """Open a website in the browser, either a known name like "youtube" or "github", or a web address.
 
@@ -114,7 +114,7 @@ def _speakers():
     return AudioUtilities.GetSpeakers()
 
 
-@tool()
+@tool(direct=True)
 def set_volume(level: int) -> str:
     """Set the master volume to a percentage.
 
@@ -128,7 +128,7 @@ def set_volume(level: int) -> str:
     return f"Volume set to {level} percent."
 
 
-@tool()
+@tool(direct=True)
 def change_volume(change: int) -> str:
     """Turn the volume up or down by some percentage points.
 
@@ -141,7 +141,7 @@ def change_volume(change: int) -> str:
     return f"Volume is now {new} percent."
 
 
-@tool()
+@tool(direct=True)
 def mute(on: bool) -> str:
     """Mute or unmute the speakers.
 
@@ -155,7 +155,7 @@ def mute(on: bool) -> str:
 MEDIA_KEYS = {"play_pause": 0xB3, "next": 0xB0, "previous": 0xB1, "stop": 0xB2}
 
 
-@tool()
+@tool(direct=True)
 def media_control(action: str) -> str:
     """Control whatever music or video is playing.
 
@@ -215,14 +215,14 @@ def top_processes(by: str = "memory") -> str:
     return "; ".join(f"{n}: {unit(v)}" for n, v in top) + "."
 
 
-@tool(tier=CONFIRM, describe=lambda a: "lock the computer")
+@tool(tier=CONFIRM, describe=lambda a: "lock the computer", direct=True)
 def lock_pc() -> str:
     """Lock the computer."""
     ctypes.windll.user32.LockWorkStation()
     return "Locked."
 
 
-@tool(tier=CONFIRM, describe=lambda a: f"close {a.get('name', 'that app')}")
+@tool(tier=CONFIRM, describe=lambda a: f"close {a.get('name', 'that app')}", direct=True)
 def close_app(name: str) -> str:
     """Close a running application. Unsaved work in it may be lost.
 

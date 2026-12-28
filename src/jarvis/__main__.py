@@ -1,6 +1,7 @@
 """Entry point.
 
-jarvis                   voice assistant in the system tray (the normal way to run it)
+jarvis                   dashboard window + voice assistant in the tray (the normal way to run it)
+jarvis --hidden          same, but start in the tray with the window hidden (used at login)
 jarvis --text            type instead of talk, replies printed (add --speak to also hear them)
 jarvis --install-startup start Jarvis automatically at Windows login
 """
@@ -15,6 +16,7 @@ def main():
     ap = argparse.ArgumentParser(prog="jarvis")
     ap.add_argument("--text", action="store_true", help="typed conversation in the terminal")
     ap.add_argument("--speak", action="store_true", help="with --text, also speak replies")
+    ap.add_argument("--hidden", action="store_true", help="start in the tray without showing the dashboard")
     ap.add_argument("--install-startup", action="store_true", help="start Jarvis at Windows login")
     ap.add_argument("--uninstall-startup", action="store_true")
     args = ap.parse_args()
@@ -29,7 +31,7 @@ def main():
         text_mode(args.speak)
     else:
         from .app import run
-        run()
+        run(hidden=args.hidden)
 
 
 def text_mode(speak: bool):

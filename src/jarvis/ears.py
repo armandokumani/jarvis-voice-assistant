@@ -29,22 +29,32 @@ class Ears:
         self.frames: queue.Queue[np.ndarray] = queue.Queue()
         self.hotkey = threading.Event()  # set by push-to-talk
         self.muted = False
+        self.level = 0.0  # loudness of the latest frame, 0..1, for the dashboard meter
+        device = CFG["voice"].get("input_device") or None  # part of the device name, empty = Windows default
         self.stream = sd.InputStream(samplerate=RATE, channels=1, dtype="int16", blocksize=FRAME,
-                                     callback=lambda data, *_: self.frames.put(data[:, 0].copy()))
+                                     device=device, callback=self._on_audio)
         self.stream.start()
+
+    def _on_audio(self, data, *_):
+        frame = data[:, 0].copy()
+        self.level = min(1.0, float(np.sqrt(np.mean(frame.astype(np.float32) ** 2))) / 3000)
+        self.frames.put(frame)
 
     def _drain(self):
         while not self.frames.empty():
             self.frames.get_nowait()
 
-    def wait_for_wake(self) -> str:
-        """Block until "hey jarvis" is heard or the hotkey is pressed. Returns "wake" or "hotkey"."""
+    def wait_for_wake(self, stop=None) -> str | None:
+        """Block until "hey jarvis" is heard or the hotkey is pressed ("wake" / "hotkey").
+        With `stop`, give up and return None as soon as stop() is true (used while Jarvis is talking)."""
         self.wake.reset()
         self._drain()
         while True:
             if self.hotkey.is_set():
                 self.hotkey.clear()
                 return "hotkey"
+            if stop and stop():
+                return None
             try:
                 frame = self.frames.get(timeout=0.1)
             except queue.Empty:
@@ -56,26 +66,33 @@ class Ears:
                 log.info("wake word, score %.2f", score)
                 return "wake"
 
-    def record_command(self, wait_start=4.0, end_silence=0.8, max_len=12.0) -> np.ndarray | None:
-        """Record from now until the speaker stops. None if nobody speaks within `wait_start` seconds."""
+    def record_command(self, wait_start: float | None = 4.0, end_silence=0.8, max_len=15.0) -> np.ndarray | None:
+        """Record one utterance, from when speech starts until the speaker pauses.
+        None if nobody speaks within `wait_start` seconds (None = wait as long as it takes) or the mic is muted."""
         self.vad.reset_states()
-        frames, started, silent, t0 = [], False, 0.0, time.time()
-        while time.time() - t0 < max_len:
-            try:
-                frame = self.frames.get(timeout=0.5)
-            except queue.Empty:
-                continue
-            frames.append(frame)
-            speech = self.vad.predict(frame, frame_size=640) > 0.5
-            if speech:
-                started, silent = True, 0.0
-            elif started:
-                silent += FRAME / RATE
-                if silent >= end_silence:
-                    break
-            elif time.time() - t0 > wait_start:
+        before: list[np.ndarray] = []  # the last few frames before speech, so the first word isn't clipped
+        frames: list[np.ndarray] = []
+        started, silent, t0 = 0.0, 0.0, time.time()
+        while True:
+            if self.muted:
                 return None
-        return np.concatenate(frames) if started else None
+            try:
+                frame = self.frames.get(timeout=0.2)
+            except queue.Empty:
+                frame = None
+            if frame is not None:
+                speech = self.vad.predict(frame, frame_size=640) > 0.5
+                if not started:
+                    before = (before + [frame])[-4:]
+                    if speech:
+                        started, frames = time.time(), list(before)
+                else:
+                    frames.append(frame)
+                    silent = 0.0 if speech else silent + FRAME / RATE
+                    if silent >= end_silence or time.time() - started > max_len:
+                        return np.concatenate(frames)
+            if not started and wait_start is not None and time.time() - t0 > wait_start:
+                return None
 
     def transcribe(self, audio: np.ndarray) -> str:
         t = time.time()

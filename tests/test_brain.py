@@ -68,10 +68,16 @@ def test_other_request_drops_the_pending_tool(brain, monkeypatch):
 
 
 def test_safe_tool_runs_and_reply_is_cleaned(brain, monkeypatch):
-    use(monkeypatch, [call("set_volume", level=30)], "**Volume** set, sir. See https://x.y")
-    reply = brain.handle("hey jarvis, volume to 30")
-    assert brain.ran == [("set_volume", {"level": 30})]
-    assert reply == "Volume set, sir. See"
+    use(monkeypatch, [call("system_status")], "**Battery** is fine, sir. See https://x.y")
+    reply = brain.handle("hey jarvis, how's my battery")
+    assert brain.ran == [("system_status", {})]
+    assert reply == "Battery is fine, sir. See"
+
+
+def test_direct_tool_result_is_spoken_without_a_second_model_call(brain, monkeypatch):
+    use(monkeypatch, [call("set_volume", level=30)])  # a second chat call would fail: no more turns
+    monkeypatch.setattr(TOOLS["set_volume"], "fn", lambda **a: "Volume set to 30 percent.")
+    assert brain.handle("volume to 30") == "Volume set to 30 percent, sir."
 
 
 def test_ask_claude_bypasses_the_local_model(brain, monkeypatch):

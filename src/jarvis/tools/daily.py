@@ -77,7 +77,7 @@ def _spoken_duration(seconds: int) -> str:
     return " ".join(p for p in parts if p) or "0 seconds"
 
 
-@tool()
+@tool(direct=True)
 def set_timer(minutes: float = 0, seconds: float = 0, label: str = "") -> str:
     """Start a countdown timer.
 
@@ -93,7 +93,7 @@ def set_timer(minutes: float = 0, seconds: float = 0, label: str = "") -> str:
     return f"Timer set for {_spoken_duration(total)}."
 
 
-@tool()
+@tool(direct=True)
 def set_reminder(text: str, when: str) -> str:
     """Remind the user about something at a time.
 
@@ -128,7 +128,7 @@ def list_reminders() -> str:
     return "; ".join(out) + "."
 
 
-@tool()
+@tool(direct=True)
 def cancel_reminder(what: str) -> str:
     """Cancel a pending timer or reminder.
 
@@ -155,13 +155,14 @@ WMO = {0: "clear", 1: "mostly clear", 2: "partly cloudy", 3: "overcast", 45: "fo
        95: "thunderstorms", 96: "thunderstorms with hail", 99: "thunderstorms with hail"}
 
 
-@tool()
-def weather(day: str = "today") -> str:
-    """Get the weather forecast for today, tomorrow, or a day in the next week.
+_forecast_cache: tuple[float, dict] = (0.0, {})
 
-    Args:
-        day: "now", "today", "tomorrow", or a weekday name.
-    """
+
+def forecast() -> dict:
+    """Open-Meteo forecast, cached for 10 minutes (the dashboard asks often)."""
+    global _forecast_cache
+    if time.time() - _forecast_cache[0] < 600:
+        return _forecast_cache[1]
     w = CFG["weather"]
     r = httpx.get("https://api.open-meteo.com/v1/forecast", timeout=10, params={
         "latitude": w["latitude"], "longitude": w["longitude"], "timezone": "auto",
@@ -170,7 +171,19 @@ def weather(day: str = "today") -> str:
         "forecast_days": 7,
     })
     r.raise_for_status()
-    data = r.json()
+    _forecast_cache = (time.time(), r.json())
+    return _forecast_cache[1]
+
+
+@tool(direct=True)
+def weather(day: str = "today") -> str:
+    """Get the weather forecast for today, tomorrow, or a day in the next week.
+
+    Args:
+        day: "now", "today", "tomorrow", or a weekday name.
+    """
+    w = CFG["weather"]
+    data = forecast()
     if day.lower() == "now":
         c = data["current"]
         return (f"In {w['place']} it's {round(c['temperature_2m'])} degrees and {WMO.get(c['weather_code'], 'unsettled')},"

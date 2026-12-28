@@ -23,6 +23,14 @@ BRIEFING = re.compile(r"^(good morning|morning|brief me|(give me )?(my|the) (mor
 WAKE_PREFIX = re.compile(r"^\W*(hey|hi|okay|ok)?[\s,]*jarvis\W*", re.I)
 
 
+def sirify(sentence: str) -> str:
+    """ "Volume set to 30 percent." -> "Volume set to 30 percent, sir." for short tool results."""
+    s = sentence.strip()
+    if len(s.split()) <= 12 and s.endswith(".") and s.count(".") == 1 and "sir" not in s.lower():
+        return s[:-1] + ", sir."
+    return s
+
+
 def clean_reply(text: str) -> str:
     text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)
     text = re.sub(r"[*_#`]+", "", text)
@@ -41,13 +49,28 @@ class Brain:
 
     def warm_up(self):
         """Load the model into VRAM so the first real request is fast."""
-        ollama.generate(model=self.cfg["model"], prompt="", keep_alive=self.cfg["keep_alive"])
+        self._ollama(ollama.generate, model=self.cfg["model"], prompt="", keep_alive=self.cfg["keep_alive"])
+
+    def _ollama(self, fn, **kw):
+        # num_gpu=99 keeps every layer on the GPU; Ollama's own estimate left a third on the CPU (3.5x slower).
+        # If the GPU is busy (a game, say) and the model doesn't fit, fall back to Ollama's own split.
+        options = kw.pop("options", {})
+        try:
+            return fn(**kw, options={**options, "num_gpu": 99})
+        except ollama.ResponseError:
+            log.warning("model doesn't fit on the GPU, letting Ollama split it")
+            return fn(**kw, options=options)
 
     def system_prompt(self) -> str:
+        """Identical between requests, so Ollama can reuse its cached prompt (persona + tool list)."""
+        return f"{PERSONA}\nHome: {CFG['weather']['place']}."
+
+    def context(self) -> str:
+        """The parts that change: time and remembered facts. Sent just before the user's message."""
         now = datetime.now()
         memory = vault.memory_text().strip() or "(nothing yet)"
-        return (f"{PERSONA}\nCurrent date and time: {now:%A %d %B %Y}, {now.hour % 12 or 12}:{now:%M} {now:%p}. "
-                f"Home: {CFG['weather']['place']}.\n\nThings you remember about him:\n{memory}")
+        return (f"Current date and time: {now:%A %d %B %Y}, {now.hour % 12 or 12}:{now:%M} {now:%p}.\n"
+                f"Things you remember about him:\n{memory}")
 
     def run_tool(self, name: str, args: dict) -> str:
         t = TOOLS.get(name)
@@ -58,10 +81,13 @@ class Brain:
         except Exception as e:
             log.exception("tool %s failed", name)
             result = f"The tool failed: {e}"
+        self.log_tool(name, args, result)
+        return result
+
+    def log_tool(self, name: str, args: dict, result: str):
         self.tool_log.write(json.dumps({"t": datetime.now().isoformat(timespec="seconds"), "tool": name,
                                         "args": args, "result": result[:500]}) + "\n")
         self.tool_log.flush()
-        return result
 
     def handle(self, text: str, say: Callable[[str], None] = lambda s: None) -> str:
         """Answer one utterance. `say` speaks interim messages (like "Asking Claude") before the final reply."""
@@ -84,7 +110,13 @@ class Brain:
         if m := ASK_CLAUDE.match(text):
             # Claude can take minutes, so it answers in the background and Jarvis stays usable meanwhile.
             request = m.group(1).strip()
-            threading.Thread(target=lambda: say(claude.ask_claude(request)), daemon=True, name="claude").start()
+
+            def relay():
+                answer = claude.ask_claude(request)
+                self.log_tool("ask_claude", {"request": request}, answer)
+                say(answer)
+
+            threading.Thread(target=relay, daemon=True, name="claude").start()
             return "Asking Claude, sir. I'll tell you when it answers."
 
         if BRIEFING.match(text):
@@ -97,19 +129,21 @@ class Brain:
     def chat(self, text: str, tools: bool = True) -> str:
         # History keeps tool calls and results, so the model keeps seeing that answers come from tools.
         history = [m for turn in self.history for m in turn]
-        msgs = [{"role": "system", "content": self.system_prompt()}, *history, {"role": "user", "content": text}]
-        start = len(msgs) - 1
+        msgs = [{"role": "system", "content": self.system_prompt()}, *history,
+                {"role": "system", "content": self.context()}, {"role": "user", "content": text}]
+        start = len(msgs) - 1  # history keeps the exchange from the user's message on, without the context
         fns = [t.fn for t in TOOLS.values()] if tools else None
         reply = ""
         for _ in range(4):  # at most 4 rounds of tool calls per request
-            resp = ollama.chat(model=self.cfg["model"], messages=msgs, tools=fns,
-                               keep_alive=self.cfg["keep_alive"], options={"temperature": 0.3})
+            resp = self._ollama(ollama.chat, model=self.cfg["model"], messages=msgs, tools=fns,
+                                keep_alive=self.cfg["keep_alive"], options={"temperature": 0.3})
             msg = resp.message
             calls = msg.tool_calls or []
             if not calls:
                 reply = msg.content or ""
                 break
             msgs.append(msg)
+            spoken = []  # results of "direct" tools, which are already a sentence Jarvis can say
             for call in calls:
                 name, args = call.function.name, dict(call.function.arguments or {})
                 tool = TOOLS.get(name)
@@ -124,7 +158,13 @@ class Brain:
                     result = self.run_tool(name, args)
                 log.info("tool %s(%s) -> %s", name, args, result[:200])
                 msgs.append({"role": "tool", "content": result, "tool_name": name})
+                if tool and tool.direct:
+                    spoken.append(result)
             if self.pending:
+                break
+            if len(spoken) == len(calls):
+                # Every tool already answered in plain speech, so skip a second model call (about 1.5 s).
+                reply = " ".join(sirify(r) for r in spoken)
                 break
         else:
             reply = reply or "I'm going in circles, sir. Could you rephrase that?"

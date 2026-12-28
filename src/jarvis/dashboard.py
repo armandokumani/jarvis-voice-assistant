@@ -1,0 +1,236 @@
+"""The command-center window: a pywebview window over ui/index.html, fed real data by `Api`.
+
+The page polls `Api.state()` once a second and `Api.pulse()` ten times a second (mic meter, status).
+Slow sources (GPU, Ollama, network, weather, vault files) are refreshed by a background thread.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import threading
+import time
+from collections import deque
+from datetime import date, datetime
+from pathlib import Path
+
+import httpx
+import psutil
+
+from . import claude
+from .config import CFG, LOGS
+from .tools import TOOLS, vault
+from .tools.daily import SCHED, WMO, forecast
+
+UI = Path(__file__).parent / "ui" / "index.html"
+
+CATEGORIES = {
+    "PC Control": ["open_app", "open_folder", "open_website", "set_volume", "change_volume", "mute",
+                   "media_control", "system_status", "top_processes", "lock_pc", "close_app"],
+    "Memory": ["remember", "forget", "add_note"],
+    "Tasks": ["add_task", "list_tasks", "complete_task"],
+    "Timers": ["set_timer", "set_reminder", "list_reminders", "cancel_reminder"],
+    "Weather": ["weather", "morning_briefing"],
+    "Web Search": ["web_search"],
+    "Claude Code": ["ask_claude"],
+}
+CATEGORY_OF = {tool: cat for cat, tools in CATEGORIES.items() for tool in tools}
+
+
+def tool_calls(limit: int = 200) -> list[dict]:
+    p = LOGS / "tools.jsonl"
+    if not p.exists():
+        return []
+    with open(p, "rb") as f:
+        f.seek(max(0, p.stat().st_size - 120_000))
+        lines = f.read().decode("utf-8", "ignore").splitlines()[1:]
+    out = []
+    for line in lines[-limit:]:
+        try:
+            c = json.loads(line)
+        except ValueError:
+            continue
+        c["category"] = CATEGORY_OF.get(c["tool"], "Other")
+        out.append(c)
+    return out
+
+
+class Core:
+    """Shared live state between the voice loop, the tray and the dashboard."""
+
+    def __init__(self):
+        self.status = "starting"
+        self.resting = "idle"  # what the status returns to after speaking: "idle" or "conversation"
+        self.convo: deque[dict] = deque(maxlen=60)
+        self.ears = self.mouth = self.brain = None
+        self.on_status = lambda s: None
+        self.brain_lock = threading.Lock()
+        self.started = time.time()
+        self.last_signal = time.time()
+
+    def set_status(self, s: str):
+        self.status = s
+        self.on_status(s)
+
+    def add(self, who: str, text: str):
+        self.convo.append({"who": who, "text": text, "t": datetime.now().strftime("%H:%M")})
+
+    def speak(self, text: str):
+        self.add("jarvis", text)
+        self.mouth.say(text)
+
+    def respond(self, text: str):
+        """Handle one request, from voice or typed, and speak the reply."""
+        self.add("you", text)
+        self.set_status("thinking")
+        with self.brain_lock:
+            try:
+                reply = self.brain.handle(text, say=self.speak)
+            except Exception:
+                reply = "Something went wrong on my end, sir."
+        self.speak(reply)
+        return reply
+
+
+class Api:
+    """Methods the page can call as `pywebview.api.<name>()`."""
+
+    def __init__(self, core: Core):
+        self._core = core
+        self._slow: dict = {}
+        self._window = None
+        threading.Thread(target=self._refresh_loop, daemon=True, name="dashboard").start()
+
+    # -- calls from the page --
+
+    def pulse(self) -> dict:
+        c = self._core
+        level = c.ears.level if c.ears else 0.0
+        if level > 0.004:
+            c.last_signal = time.time()
+        muted = bool(c.ears and c.ears.muted)
+        return {"level": level, "status": "muted" if muted else c.status, "muted": muted,
+                "mic_ok": c.ears is not None and time.time() - c.last_signal < 15}
+
+    def state(self) -> dict:
+        c = self._core
+        bat = psutil.sensors_battery()
+        return {
+            **self._slow,
+            "convo": list(c.convo),
+            "cpu": psutil.cpu_percent(None),
+            "ram": psutil.virtual_memory().percent,
+            "battery": {"percent": round(bat.percent), "plugged": bat.power_plugged} if bat else None,
+            "uptime": int(time.time() - c.started),
+        }
+
+    def send(self, text: str):
+        text = (text or "").strip()
+        if text and self._core.brain:
+            threading.Thread(target=self._core.respond, args=(text,), daemon=True).start()
+
+    def talk(self):
+        if self._core.ears:
+            self._core.mouth.interrupt()
+            self._core.ears.hotkey.set()
+
+    def set_muted(self, on: bool):
+        if self._core.ears:
+            self._core.ears.muted = bool(on)
+            self._core.set_status(self._core.status)
+
+    def open_vault(self):
+        os.startfile(vault.vault())
+
+    def hide(self):
+        if self._window:
+            self._window.hide()
+
+    # -- background refresh of slow sources --
+
+    def _refresh_loop(self):
+        tick = 0
+        while True:
+            try:
+                self._slow.update(self._files())
+                if tick % 3 == 0:
+                    self._slow.update(self._machine())
+                if tick % 30 == 0:
+                    self._slow.update(self._weather())
+            except Exception:
+                pass
+            tick += 1
+            time.sleep(2)
+
+    def _files(self) -> dict:
+        today = date.today()
+        tasks = vault.read_tasks()
+        open_ = [t for t in tasks if not t["done"]]
+        memory = [l[2:] for l in vault.memory_text().splitlines() if l.startswith("- ")]
+        calls = tool_calls()
+        calls_today = [x for x in calls if x["t"].startswith(today.isoformat())]
+        now = time.time()
+        usage = {}
+        for cat in CATEGORIES:
+            mine = [x for x in calls_today if x["category"] == cat]
+            last = datetime.fromisoformat(mine[-1]["t"]).timestamp() if mine else 0
+            usage[cat] = {"count": len(mine), "active": now - last < 90, "last": mine[-1]["t"][11:16] if mine else ""}
+        with SCHED.lock:
+            reminders = sorted(SCHED.items, key=lambda i: i["due"])
+        return {
+            "tasks": [{"text": t["text"], "due": t["due"].isoformat() if t["due"] else None,
+                       "overdue": bool(t["due"] and t["due"] < today), "done": t["done"]} for t in tasks],
+            "open_tasks": len(open_),
+            "overdue": sum(1 for t in open_ if t["due"] and t["due"] < today),
+            "memory": memory,
+            "feed": calls[-40:][::-1],
+            "calls_today": len(calls_today),
+            "usage": usage,
+            "reminders": [{"text": r["text"], "kind": r["kind"], "due": r["due"]} for r in reminders],
+            "tools": len(TOOLS),
+        }
+
+    def _machine(self) -> dict:
+        out = {"disk": psutil.disk_usage("C:\\").percent}
+        try:
+            smi = subprocess.run(["nvidia-smi", "--query-gpu=utilization.gpu,memory.used,memory.total",
+                                  "--format=csv,noheader,nounits"], capture_output=True, text=True,
+                                 timeout=5, creationflags=0x08000000).stdout.strip().split(", ")
+            out["gpu"] = {"util": int(smi[0]), "used": int(smi[1]), "total": int(smi[2])}
+        except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
+            out["gpu"] = None
+        model = CFG["brain"]["model"]
+        try:
+            ps = httpx.get("http://127.0.0.1:11434/api/ps", timeout=2).json().get("models", [])
+            out["ollama"] = {"up": True, "loaded": any(m["name"] == model for m in ps)}
+        except (httpx.HTTPError, ValueError):
+            out["ollama"] = {"up": False, "loaded": False}
+        out["claude"] = ("blocked" if os.environ.get("ANTHROPIC_API_KEY")
+                         else "linked" if shutil.which("claude") else "missing")
+        out["online"] = claude.online("1.1.1.1", 53, timeout=2)
+        out["models"] = {"brain": model, "stt": CFG["voice"]["stt_model"], "voice": CFG["voice"]["voice"],
+                         "wake": CFG["voice"]["wake_threshold"]}
+        return out
+
+    def _weather(self) -> dict:
+        try:
+            c = forecast()["current"]
+            return {"weather": {"place": CFG["weather"]["place"], "temp": round(c["temperature_2m"]),
+                                "desc": WMO.get(c["weather_code"], "unsettled")}}
+        except (httpx.HTTPError, KeyError):
+            return {"weather": {"place": CFG["weather"]["place"], "temp": None, "desc": "unavailable"}}
+
+
+def open_window(api: Api, hidden: bool = False):
+    import webview
+
+    window = webview.create_window("Jarvis", url=str(UI), js_api=api, width=1440, height=900, hidden=hidden,
+                                   maximized=True, min_size=(960, 600), background_color="#030a16")
+    api._window = window
+
+    def on_closing():
+        window.hide()  # closing the window keeps Jarvis running in the tray
+        return False
+
+    window.events.closing += on_closing
+    return window

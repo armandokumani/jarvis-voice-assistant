@@ -41,7 +41,7 @@ def daily_note(line: str):
     _append(vault() / "Daily" / f"{today}.md", line, header=f"# {today}\n\n")
 
 
-@tool()
+@tool(direct=True)
 def remember(fact: str) -> str:
     """Store a fact about the user or their life to remember permanently, for example "my thesis checkpoint is December 18".
 
@@ -53,7 +53,7 @@ def remember(fact: str) -> str:
     return "Remembered."
 
 
-@tool()
+@tool(direct=True)
 def forget(fact: str) -> str:
     """Remove a remembered fact that is wrong or out of date.
 
@@ -71,7 +71,7 @@ def forget(fact: str) -> str:
     return f"Forgot: {match[0][2:]}"
 
 
-@tool()
+@tool(direct=True)
 def add_note(text: str) -> str:
     """Write a quick note or idea into today's daily note.
 
@@ -95,7 +95,7 @@ def read_tasks() -> list[dict]:
     return tasks
 
 
-@tool()
+@tool(direct=True)
 def add_task(task: str, due: str = "") -> str:
     """Add a task to the task list, optionally with a due date.
 
@@ -141,7 +141,7 @@ def list_tasks(period: str = "week") -> str:
     return f"{len(open_)} open: " + "; ".join(say(t) for t in open_) + "."
 
 
-@tool()
+@tool(direct=True)
 def complete_task(task: str) -> str:
     """Mark a task as done.
 
