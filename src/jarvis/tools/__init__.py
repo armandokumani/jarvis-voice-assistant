@@ -34,5 +34,5 @@ def tool(tier: str = SAFE, describe: Callable[[dict], str] | None = None, direct
 
 def load_all():
     # Importing the modules runs their @tool decorators.
-    from . import pc, vault, daily, web  # noqa: F401
+    from . import pc, vault, daily, web, mail  # noqa: F401
     return TOOLS

@@ -19,7 +19,7 @@ import psutil
 
 from . import claude
 from .config import CFG, LOGS
-from .tools import TOOLS, vault
+from .tools import TOOLS, mail, vault
 from .tools.daily import SCHED, WMO, forecast
 
 UI = Path(__file__).parent / "ui" / "index.html"
@@ -33,6 +33,7 @@ CATEGORIES = {
     "Weather": ["weather", "morning_briefing"],
     "Web Search": ["web_search"],
     "Claude Code": ["ask_claude"],
+    "Gmail": ["check_email", "read_email"],
 }
 CATEGORY_OF = {tool: cat for cat, tools in CATEGORIES.items() for tool in tools}
 
@@ -157,6 +158,7 @@ class Api:
                     self._slow.update(self._machine())
                 if tick % 30 == 0:
                     self._slow.update(self._weather())
+                    self._slow["unread"] = mail.unread_count()  # None when Gmail isn't connected
             except Exception:
                 pass
             tick += 1

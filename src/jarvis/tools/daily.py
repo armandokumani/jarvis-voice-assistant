@@ -210,6 +210,10 @@ def morning_briefing() -> str:
         parts.append(weather("today"))
     except httpx.HTTPError:
         parts.append("The weather service is unreachable.")
+    from .mail import unread_count
+    unread = unread_count()
+    if unread is not None:
+        parts.append(f"Unread emails in Gmail: {unread}.")
     parts.append("Tasks due today or overdue: " + vault.list_tasks("today"))
     parts.append("Rest of the week: " + vault.list_tasks("week"))
     end = datetime.combine(date.today(), datetime.max.time()).timestamp()
