@@ -13,6 +13,7 @@ wake_threshold = 0.5       # 0..1, raise it if Jarvis wakes up by accident
 hotkey = "ctrl+alt+j"      # push-to-talk / interrupt
 input_device = ""          # part of a microphone's name, e.g. "Galaxy Buds"; empty = Windows default
 stt_model = "base.en"      # "small.en" is a bit more accurate but about 4x slower on this CPU
+barge_in = true            # interrupt Jarvis just by talking over it (false = only "hey jarvis" / hotkey)
 follow_up_seconds = 30     # after a reply, keep listening this long without "hey jarvis"; 0 = until you say goodbye
 
 [vault]

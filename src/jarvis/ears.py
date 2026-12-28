@@ -1,7 +1,9 @@
 """Feature 1: "hey jarvis" wake word (openWakeWord), end of speech (Silero VAD), transcription (faster-whisper)."""
 
+import difflib
 import logging
 import queue
+import re
 import threading
 import time
 
@@ -17,6 +19,39 @@ log = logging.getLogger("jarvis.ears")
 
 RATE = 16000
 FRAME = 1280  # 80 ms, what openWakeWord expects
+
+
+HUSH_WORDS = {"stop", "wait", "quiet", "shush", "enough", "jarvis", "cancel", "pause", "nevermind"}
+
+
+def words(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9']+", text.lower().replace("never mind", "nevermind"))
+
+
+def _letters(text: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", text.lower())
+
+
+def echo_similarity(heard: str, saying: str) -> float:
+    """How closely `heard` spells some stretch of `saying` (0..1). Whisper mishears the echo
+    ("overcast" -> "over count") but it still *sounds* like Jarvis's sentence, so the letters stay close."""
+    h, r = _letters(heard), _letters(saying)
+    if not h or not r:
+        return 0.0
+    if len(h) >= len(r):
+        return difflib.SequenceMatcher(None, h, r).ratio()
+    return max(difflib.SequenceMatcher(None, h, r[i:i + len(h) + 4]).ratio() for i in range(0, len(r) - len(h) + 1, 2))
+
+
+def is_interruption(heard: str, saying: str) -> str | None:
+    """Is `heard` (a transcript of the mic while Jarvis talks) the user, or just Jarvis's own echo?
+    "hush" for stop/wait words, "talk" for other words that don't sound like Jarvis's sentence, else None.
+    Measured on simulated echo: echo scores 0.69 and up, the user talking 0.50 and below."""
+    if HUSH_WORDS & (set(words(heard)) - set(words(saying))):
+        return "hush"
+    if len(_letters(heard)) >= 8 and echo_similarity(heard, saying) < 0.6:
+        return "talk"
+    return None
 
 
 class Ears:
@@ -66,13 +101,61 @@ class Ears:
                 log.info("wake word, score %.2f", score)
                 return "wake"
 
-    def record_command(self, wait_start: float | None = 4.0, end_silence=0.8, max_len=15.0) -> np.ndarray | None:
+    def listen_while_speaking(self, mouth) -> str | list[np.ndarray] | None:
+        """While Jarvis talks, watch for an interruption.
+        Returns "wake" (wake word or hotkey), the frames of the user's speech so far (they started talking
+        over Jarvis), or None once Jarvis has finished.
+
+        Every ~0.6 s with voice in the mic, the last 1.6 s are transcribed and compared with what Jarvis is
+        saying (see is_interruption). That tells the user apart from the echo at any speaker volume."""
+        self.wake.reset()
+        self.vad.reset_states()
+        self._drain()
+        recent: list[np.ndarray] = []
+        voiced: list[float] = []
+        since_check, strikes = 0, 0
+        while mouth.speaking:
+            if self.hotkey.is_set():
+                self.hotkey.clear()
+                return "wake"
+            try:
+                frame = self.frames.get(timeout=0.1)
+            except queue.Empty:
+                continue
+            if self.muted:
+                continue
+            recent = (recent + [frame])[-20:]
+            if max(self.wake.predict(frame).values()) >= self.threshold:
+                return "wake"
+            if not self.barge_in:
+                continue
+            voiced = (voiced + [self.vad.predict(frame, frame_size=640)])[-8:]
+            since_check += 1
+            if since_check >= 8 and len(recent) >= 12 and np.mean(voiced) > 0.4:
+                since_check = 0
+                heard = self.transcribe(np.concatenate(recent), quiet=True)
+                kind = is_interruption(heard, mouth.saying)
+                # Whisper sometimes hallucinates a phrase from a clipped word of echo; that doesn't repeat,
+                # but a person talking does, so plain talk has to show up in two checks in a row.
+                strikes = strikes + 1 if kind == "talk" else 0
+                if kind == "hush" or strikes >= 2:
+                    log.info("barge-in: heard %r while saying %r", heard, mouth.saying[:80])
+                    return recent
+        return None
+
+    @property
+    def barge_in(self) -> bool:
+        return CFG["voice"].get("barge_in", True)
+
+    def record_command(self, wait_start: float | None = 4.0, end_silence=0.8, max_len=15.0,
+                       prefix: list[np.ndarray] | None = None) -> np.ndarray | None:
         """Record one utterance, from when speech starts until the speaker pauses.
-        None if nobody speaks within `wait_start` seconds (None = wait as long as it takes) or the mic is muted."""
+        None if nobody speaks within `wait_start` seconds (None = wait as long as it takes) or the mic is muted.
+        `prefix`: speech already heard (an interruption), so recording continues from there."""
         self.vad.reset_states()
         before: list[np.ndarray] = []  # the last few frames before speech, so the first word isn't clipped
-        frames: list[np.ndarray] = []
-        started, silent, t0 = 0.0, 0.0, time.time()
+        frames: list[np.ndarray] = list(prefix or [])
+        started, silent, t0 = (time.time() if prefix else 0.0), 0.0, time.time()
         while True:
             if self.muted:
                 return None
@@ -94,11 +177,13 @@ class Ears:
             if not started and wait_start is not None and time.time() - t0 > wait_start:
                 return None
 
-    def transcribe(self, audio: np.ndarray) -> str:
+    def transcribe(self, audio: np.ndarray, quiet: bool = False) -> str:
         t = time.time()
         segments, _ = self.stt.transcribe(audio.astype(np.float32) / 32768, language="en", beam_size=1,
                                           initial_prompt="Hey Jarvis.", condition_on_previous_text=False,
                                           without_timestamps=True)
-        text = " ".join(s.text for s in segments).strip()
-        log.info("heard %r in %.2fs", text, time.time() - t)
+        # Low-confidence segments are usually Whisper inventing words from noise or a clipped syllable.
+        text = " ".join(s.text for s in segments if s.avg_logprob > -1.0 and s.no_speech_prob < 0.6).strip()
+        if not quiet:
+            log.info("heard %r in %.2fs", text, time.time() - t)
         return text

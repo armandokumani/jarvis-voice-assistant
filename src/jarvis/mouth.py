@@ -30,6 +30,7 @@ class Mouth:
         self.lines: queue.Queue[tuple[int, str]] = queue.Queue()
         self.audio: queue.Queue[tuple[int, np.ndarray]] = queue.Queue()
         self.busy = 0  # sentences queued, being synthesized, or playing
+        self.saying = ""  # everything in the current reply, so the ears can recognise their own echo
         self.lock = threading.Lock()
         self._synth("Ready.")  # the first synthesis is slow, so do it before anyone is waiting
         self.out = sd.OutputStream(samplerate=RATE, channels=1, dtype="float32")
@@ -55,6 +56,7 @@ class Mouth:
 
     def say(self, text: str):
         """Queue text to be spoken. Returns at once."""
+        self.saying = (self.saying + " " + text).strip() if self.speaking else text
         for s in SENTENCE_END.split(text.strip()):
             if s:
                 self._count(1)

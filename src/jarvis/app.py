@@ -31,6 +31,8 @@ GOODBYE = re.compile(r"^\W*(ok(ay)?|thanks?( you)?|cheers)?\W*(jarvis\W*)?(that'
                      r"goodbye|good night|bye( bye)?|go to sleep|stop listening|dismissed|nothing else|we'?re done|"
                      r"i'?m done)\b", re.I)
 FAREWELLS = ["Very good, sir.", "As you wish, sir.", "I'll be here if you need me, sir.", "Goodbye, sir."]
+# Said over Jarvis to make it be quiet: it stops and says nothing.
+HUSH = re.compile(r"^\W*(ok(ay)?\W*)?(stop|quiet|shush|shut up|enough|that'?s enough|wait|hold on|never ?mind|cancel)\W*$", re.I)
 # Whisper sometimes "hears" these in noise.
 PHANTOMS = {"", "you", "thank you", "thanks for watching", "thank you for watching", "bye-bye"}
 
@@ -56,12 +58,13 @@ def conversation(core: Core):
     """One conversation, from the wake word until goodbye or silence."""
     ears, mouth = core.ears, core.mouth
     follow_up = CFG["voice"]["follow_up_seconds"] or None
-    first = True
+    first, cut_in = True, None
     core.resting = "conversation"
     try:
         while True:
-            core.set_status("listening" if first else "conversation")
-            audio = ears.record_command(wait_start=6.0 if first else follow_up)
+            core.set_status("listening" if first or cut_in else "conversation")
+            audio = ears.record_command(wait_start=6.0 if first else follow_up, prefix=cut_in)
+            cut_in = None
             if audio is None:
                 if not first:
                     chime(up=False)
@@ -72,6 +75,9 @@ def conversation(core: Core):
                 if first:
                     return
                 continue
+            if HUSH.match(text):
+                first = False
+                continue  # they only wanted it to stop talking
             if not first and GOODBYE.match(text) and len(text.split()) <= 7:
                 core.add("you", text)
                 core.speak(random.choice(FAREWELLS))
@@ -79,10 +85,14 @@ def conversation(core: Core):
                 return
             log.info("heard %r", text)
             core.respond(text)
-            # Wait for the reply to finish. "hey jarvis" or the hotkey cuts it off and you can speak at once.
-            if ears.wait_for_wake(stop=lambda: not mouth.speaking):
+            # While it answers, you can cut in: just start talking (or say "hey jarvis", or press the hotkey).
+            heard = ears.listen_while_speaking(mouth)
+            if heard is not None:
                 mouth.interrupt()
-                chime()
+                if heard == "wake":
+                    chime()
+                else:
+                    cut_in = heard  # keep what they've said so far and record the rest
             first = False
     finally:
         core.resting = "idle"
