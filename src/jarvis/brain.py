@@ -10,9 +10,9 @@ from typing import Callable
 
 import ollama
 
-from . import claude
+from . import claude, router
 from .config import CFG, LOGS, PERSONA
-from .tools import CONFIRM, SAFE, TOOLS, load_all, vault
+from .tools import CONFIRM, SAFE, TOOLS, load_all, select, vault
 
 log = logging.getLogger("jarvis.brain")
 
@@ -58,6 +58,8 @@ class Brain:
         self.history: list[list] = []  # one list of messages per exchange
         self.last = 0.0
         self.pending: tuple[str, dict] | None = None  # (tool name, args) waiting for "confirm"
+        self.groups: set[str] = set()  # tool groups of the previous turn, kept for follow-ups
+        self.last_reply = ""  # for "say that again"
         self.tool_log = open(LOGS / "tools.jsonl", "a", encoding="utf-8")
 
     def warm_up(self):
@@ -104,11 +106,17 @@ class Brain:
 
     def handle(self, text: str, say: Callable[[str], None] = lambda s: None) -> str:
         """Answer one utterance. `say` speaks interim messages (like "Asking Claude") before the final reply."""
+        reply = self._handle(text, say)
+        self.last_reply = reply
+        return reply
+
+    def _handle(self, text: str, say: Callable[[str], None]) -> str:
         text = WAKE_PREFIX.sub("", text).strip()
         if not text:
             return "Yes, sir?"
         if time.time() - self.last > self.cfg["history_reset_minutes"] * 60:
             self.history.clear()
+            self.groups = set()
         self.last = time.time()
 
         if self.pending:
@@ -132,6 +140,13 @@ class Brain:
             threading.Thread(target=relay, daemon=True, name="claude").start()
             return "Asking Claude, sir. I'll tell you when it answers."
 
+        routed = router.route(text, self.last_reply)
+        if isinstance(routed, str):
+            return routed
+        if routed:
+            name, args = routed
+            return sirify(self.run_tool(name, args))
+
         if BRIEFING.match(text):
             facts = self.run_tool("morning_briefing", {})
             return self.chat(f"Give me my morning briefing in up to five short spoken sentences, from these facts:\n{facts}",
@@ -153,8 +168,13 @@ class Brain:
         msgs = [{"role": "system", "content": self.system_prompt()}, *history,
                 {"role": "system", "content": self.context()}, {"role": "user", "content": text}]
         start = len(msgs) - 1  # history keeps the exchange from the user's message on, without the context
-        fns = [t.fn for t in TOOLS.values()] if tools else None
-        searched = tools and bool(CURRENT.search(text)) and not PERSONAL.search(text)
+        fns = None
+        if tools:
+            names, self.groups = select.select(text, self.groups)
+            fns = [TOOLS[n].fn for n in names if n in TOOLS]
+        # Only when no specific tool fits: "what's the news" has its own tool, "who won the final" doesn't.
+        searched = (tools and bool(CURRENT.search(text)) and not PERSONAL.search(text)
+                    and select.groups_for(text) <= {"web"})
         if searched:
             self.searched_for(text, msgs)
         reply = ""

@@ -162,3 +162,40 @@ def complete_task(task: str) -> str:
     lines[t["line"]] = lines[t["line"]].replace("- [ ]", "- [x]", 1) + f" ✅ {date.today().isoformat()}"
     p.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return f"Marked {t['text']} as done."
+
+
+@tool()
+def read_daily_note(day: str = "today") -> str:
+    """Read what's in the daily note for a day: notes, logs, searches.
+
+    Args:
+        day: "today", "yesterday", or a date as the user said it.
+    """
+    d = date.today() if day.lower().strip() == "today" else (parse_when(day) or datetime.now()).date()
+    if day.lower().strip() == "yesterday":
+        d = date.fromordinal(date.today().toordinal() - 1)
+    p = vault() / "Daily" / f"{d.isoformat()}.md"
+    if not p.exists():
+        return f"There's no daily note for {spoken_date(d)}."
+    body = "\n".join(l for l in p.read_text(encoding="utf-8").splitlines() if not l.startswith("# "))
+    return f"Daily note for {spoken_date(d)} (summarize it briefly):\n{body[:2000]}"
+
+
+@tool()
+def search_notes(query: str) -> str:
+    """Search every note in the Obsidian vault for words.
+
+    Args:
+        query: The words to look for.
+    """
+    want = [w for w in query.lower().split() if len(w) > 2]
+    if not want:
+        return "What should I look for?"
+    hits = []
+    for p in sorted(vault().rglob("*.md"), key=lambda f: f.stat().st_mtime, reverse=True):
+        for line in p.read_text(encoding="utf-8", errors="replace").splitlines():
+            if all(w in line.lower() for w in want):
+                hits.append(f"{p.stem}: {line.strip('- ').strip()[:160]}")
+    if not hits:
+        return f"Nothing in your notes mentions {query}."
+    return f"{len(hits)} matching line{'s' * (len(hits) != 1)}:\n" + "\n".join(hits[:8])

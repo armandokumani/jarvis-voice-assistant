@@ -53,7 +53,9 @@ class Scheduler:
         while True:
             for item in self.due_now():
                 late = time.time() - item["due"] > 120
-                if item["kind"] == "timer":
+                if item["text"] == "focus session":
+                    msg = "Focus session complete, sir. Take a five minute break."
+                elif item["kind"] == "timer":
                     msg = f"Sir, your {item['text']} timer is done." if item["text"] else "Sir, your timer is done."
                 else:
                     msg = f"Reminder, sir: {item['text']}."
@@ -84,7 +86,7 @@ def set_timer(minutes: float = 0, seconds: float = 0, label: str = "") -> str:
     Args:
         minutes: Minutes on the timer.
         seconds: Extra seconds on the timer.
-        label: Optional name, for example "pasta".
+        label: Only if the user named the timer (for example "pasta"), otherwise empty. Never invent one.
     """
     total = int(float(minutes) * 60 + float(seconds))
     if total <= 0:
@@ -108,6 +110,22 @@ def set_reminder(text: str, when: str) -> str:
         return f"{when} is already in the past."
     SCHED.add(due, text.strip(), "reminder")
     return f"I'll remind you {spoken_date(due.date())} at {due:%H:%M}."
+
+
+@tool(direct=True)
+def start_focus(minutes: float = 25, task: str = "") -> str:
+    """Start a focus session (Pomodoro): a timer, and a note in today's log. Jarvis announces the break.
+
+    Args:
+        minutes: Length of the session, 25 by default.
+        task: What the user said they are working on, otherwise empty. Never invent one.
+    """
+    total = int(float(minutes) * 60)
+    if total <= 0:
+        return "The session needs a length."
+    SCHED.add(datetime.now() + timedelta(seconds=total), "focus session", "timer")
+    vault.daily_note(f"- {datetime.now():%H:%M} Focus {int(float(minutes))} min" + (f": {task}" if task else ""))
+    return f"Focus session started for {_spoken_duration(total)}. I'll tell you when it's time for a break."
 
 
 @tool()
