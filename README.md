@@ -9,9 +9,18 @@ existing subscription. Jarvis never uses the paid API and refuses to run Claude 
 
 ## Run it
 
+Double-click the **Jarvis** shortcut on the desktop. The dashboard opens and Jarvis listens for "hey jarvis".
+Closing the window only hides it (Jarvis keeps listening); double-click the tray icon to bring it back.
+To stop Jarvis completely, right-click the tray icon and choose **Quit**. Launching it again while it runs
+just shows the window.
+
+After "hey jarvis" it stays in the conversation: keep talking without the wake word. It goes back to sleep
+when you say "that's all", "goodbye" or "go to sleep", or after 30 s of silence (`follow_up_seconds`).
+
 ```powershell
 uv sync
-uv run jarvis                    # tray icon + voice
+uv run jarvis                    # dashboard + tray icon + voice
+uv run jarvis --hidden           # start in the tray only
 uv run jarvis --text             # type instead of talk (add --speak to hear replies)
 uv run jarvis --install-startup  # start at Windows login (--uninstall-startup to undo)
 ```
