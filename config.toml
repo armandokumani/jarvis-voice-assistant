@@ -13,6 +13,7 @@ history_reset_minutes = 5  # forget the conversation after this much silence
 voice = "bm_george"        # Kokoro British male voices: bm_george, bm_lewis, bm_daniel, bm_fable
 speed = 1.05
 wake_threshold = 0.5       # 0..1, raise it if Jarvis wakes up by accident
+wake_phrases = true        # also wake on "jarvis", "wake up jarvis", "good evening jarvis", "good evening", "I'm home"
 hotkey = "ctrl+alt+j"      # push-to-talk / interrupt
 input_device = ""          # part of a microphone's name, e.g. "Galaxy Buds"; empty = Windows default
 stt_model = "base.en"      # "small.en" is a bit more accurate but about 4x slower on this CPU

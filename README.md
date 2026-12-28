@@ -15,6 +15,10 @@ twice, or Ctrl+Alt+J) brings the window back to the front. Double-clicking the t
 To stop Jarvis completely, right-click the tray icon and choose **Quit**. Launching it again while it runs
 just shows the window.
 
+Other ways to call it: "Jarvis", "wake up Jarvis", "good evening Jarvis", "Jarvis, open Chrome" (answered
+straight away), or just "good evening" / "I'm home". "Jarvis" in the middle of a sentence doesn't wake it.
+Turn this off with `wake_phrases = false`.
+
 **Clap twice** to wake it the other way: the dashboard comes up, Jarvis greets you and starts listening.
 To also open your workspace on a double clap, list apps or sites under `[clap] open` in `config.toml`
 (for example `["spotify", "vs code", "youtube"]`).

@@ -25,6 +25,19 @@ RATE = 16000
 FRAME = 1280  # 80 ms, what openWakeWord expects
 
 
+# Other ways to wake Jarvis besides "hey jarvis": "jarvis", "wake up jarvis", "good evening jarvis",
+# "jarvis, open chrome", or a bare greeting like "good evening" or "I'm home". "Jarvis" in the middle of a
+# sentence ("Travis and Jarvis went out") doesn't count.
+GREETING = r"(?:hey|hi|hello|ok|okay|yo|wake up|good (?:morning|afternoon|evening)|you there|are you there)"
+WAKE_PHRASE = re.compile(rf"^(?:{GREETING}[\s,]*)?jarvis\b|\bjarvis$|^(?:wake up|good (?:morning|afternoon|evening)|i'?m (?:home|back))$", re.I)
+# Only a wake-up, no request in it: Jarvis just starts listening.
+JUST_WAKE = re.compile(r"^(?:(?:hey|hi|hello|ok|okay|yo|wake up|you there|are you there)[\s,]*)*(?:jarvis)?[\s,]*(?:wake up|you there|are you there)?$", re.I)
+
+
+def wake_phrase(text: str) -> bool:
+    return bool(WAKE_PHRASE.search(text.strip(" .,!?")))
+
+
 HUSH_WORDS = {"stop", "wait", "quiet", "shush", "enough", "jarvis", "cancel", "pause", "nevermind"}
 
 
@@ -127,12 +140,18 @@ class Ears:
             self.frames.get_nowait()
 
     def wait_for_wake(self, stop=None) -> str | None:
-        """Block until "hey jarvis", a double clap or the hotkey ("wake" / "clap" / "hotkey").
+        """Block until "hey jarvis", a double clap, the hotkey, or another wake phrase
+        ("wake" / "clap" / "hotkey" / "phrase"; for "phrase" the words are in `self.wake_text`).
         With `stop`, give up and return None as soon as stop() is true (used while Jarvis is talking;
-        claps are ignored then)."""
+        claps and phrases are ignored then)."""
         self.wake.reset()
+        self.vad.reset_states()
         self._drain()
         clap = self.clap if stop is None else None
+        phrases = stop is None and CFG["voice"].get("wake_phrases", True)
+        before: list[np.ndarray] = []  # a little audio before speech starts, so "Jarvis" isn't clipped
+        said: list[np.ndarray] = []  # the phrase being spoken
+        quiet, too_long = 0, False
         while True:
             if self.hotkey.is_set():
                 self.hotkey.clear()
@@ -152,6 +171,28 @@ class Ears:
             if clap and clap.feed(frame):
                 log.info("double clap")
                 return "clap"
+            if not phrases:
+                continue
+            # A short phrase followed by a pause is transcribed and checked (about 0.4 s of CPU per phrase).
+            speech = self.vad.predict(frame, frame_size=640) > 0.5
+            if not said and not speech:
+                before = (before + [frame])[-3:]
+                continue
+            if not said:
+                said = list(before)
+            too_long = too_long or len(said) > 75  # over 6 s: someone talking, not calling Jarvis
+            if not too_long:
+                said.append(frame)
+            quiet = 0 if speech else quiet + 1
+            if quiet >= 6:  # a 0.5 s pause ends the phrase
+                if not too_long and len(said) - quiet >= 4:
+                    text = self.transcribe(np.concatenate(said), quiet=True, hints=False)
+                    if wake_phrase(text):
+                        log.info("wake phrase %r", text)
+                        self.wake_text = text
+                        return "phrase"
+                said, quiet, too_long = [], 0, False
+                before = []
 
     def listen_while_speaking(self, mouth) -> str | list[np.ndarray] | None:
         """While Jarvis talks, watch for an interruption.
@@ -229,12 +270,13 @@ class Ears:
             if not started and wait_start is not None and time.time() - t0 > wait_start:
                 return None
 
-    def transcribe(self, audio: np.ndarray, quiet: bool = False) -> str:
+    def transcribe(self, audio: np.ndarray, quiet: bool = False, hints: bool = True) -> str:
+        """`hints=False` for spotting wake phrases: told to expect "Jarvis", Whisper hears it in "harvest";
+        without hints it still writes "Jarvis" right (24/24 on synthetic voices) and never invents it."""
         t = time.time()
+        extra = {"initial_prompt": "Hey Jarvis.", "hotwords": HOTWORDS} if hints else {}
         segments, _ = self.stt.transcribe(audio.astype(np.float32) / 32768, language="en", beam_size=1,
-                                          initial_prompt="Hey Jarvis.", condition_on_previous_text=False,
-                                          hotwords=HOTWORDS,
-                                          without_timestamps=True)
+                                          condition_on_previous_text=False, without_timestamps=True, **extra)
         # Low-confidence segments are usually Whisper inventing words from noise or a clipped syllable.
         text = " ".join(s.text for s in segments if s.avg_logprob > -1.0 and s.no_speech_prob < 0.6).strip()
         if not quiet:

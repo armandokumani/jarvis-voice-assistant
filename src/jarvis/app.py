@@ -21,7 +21,7 @@ from winotify import Notification
 from .brain import Brain
 from .config import CFG
 from .dashboard import Api, Core, open_window, show
-from .ears import Ears
+from .ears import JUST_WAKE, Ears
 from .mouth import Mouth
 from .tools.daily import SCHED
 from .tray import Tray
@@ -55,30 +55,33 @@ def toast(msg: str):
         log.exception("toast failed")
 
 
-def conversation(core: Core):
-    """One conversation, from the wake word until goodbye or silence."""
+def conversation(core: Core, text: str | None = None):
+    """One conversation, from the wake word until goodbye or silence.
+    `text`: what was already said with the wake phrase ("good evening jarvis"), answered first."""
     ears, mouth = core.ears, core.mouth
     follow_up = CFG["voice"]["follow_up_seconds"] or None
     first, cut_in = True, None
     core.resting = "conversation"
     try:
         while True:
-            core.set_status("listening" if first or cut_in else "conversation")
-            audio = ears.record_command(wait_start=6.0 if first else follow_up, prefix=cut_in)
-            cut_in = None
-            if audio is None:
-                if not first:
-                    chime(up=False)
-                return
-            core.set_status("thinking")
-            text = ears.transcribe(audio)
-            if text.lower().strip(" .!?,") in PHANTOMS:
-                if first:
+            if text is None:
+                core.set_status("listening" if first or cut_in else "conversation")
+                audio = ears.record_command(wait_start=6.0 if first else follow_up, prefix=cut_in)
+                cut_in = None
+                if audio is None:
+                    if not first:
+                        chime(up=False)
                     return
-                continue
-            if HUSH.match(text):
-                first = False
-                continue  # they only wanted it to stop talking
+                core.set_status("thinking")
+                text = ears.transcribe(audio)
+                if text.lower().strip(" .!?,") in PHANTOMS:
+                    if first:
+                        return
+                    text = None
+                    continue
+                if HUSH.match(text):
+                    first, text = False, None
+                    continue  # they only wanted it to stop talking
             if not first and GOODBYE.match(text) and len(text.split()) <= 7:
                 core.add("you", text)
                 core.speak(random.choice(FAREWELLS))
@@ -94,7 +97,7 @@ def conversation(core: Core):
                     chime()
                 else:
                     cut_in = heard  # keep what they've said so far and record the rest
-            first = False
+            first, text = False, None
     finally:
         core.resting = "idle"
         core.set_status("idle")
@@ -117,13 +120,18 @@ def voice_loop(core: Core):
     log.info("ready")
     while True:
         how = core.ears.wait_for_wake()
+        if how == "phrase" and GOODBYE.match(core.ears.wake_text):
+            continue  # "good night jarvis" while it's already asleep
         core.mouth.interrupt()
         core.show()  # Jarvis waits hidden in the tray; waking it brings the dashboard up
+        said = None
         if how == "clap":
             on_clap(core)
+        elif how == "phrase" and not JUST_WAKE.match(core.ears.wake_text.strip(" .,!?")):
+            said = core.ears.wake_text  # "good evening jarvis", "jarvis, open chrome": answer it right away
         else:
             chime()
-        conversation(core)
+        conversation(core, said)
 
 
 def on_clap(core: Core):
