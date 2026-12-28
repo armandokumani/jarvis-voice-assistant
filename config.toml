@@ -19,6 +19,10 @@ stt_model = "base.en"      # "small.en" is a bit more accurate but about 4x slow
 barge_in = true            # interrupt Jarvis just by talking over it (false = only "hey jarvis" / hotkey)
 follow_up_seconds = 30     # after a reply, keep listening this long without "hey jarvis"; 0 = until you say goodbye
 
+[clap]
+enabled = true             # clap twice to wake Jarvis and bring up the dashboard
+open = []                  # also open these on a double clap, e.g. ["spotify", "vs code", "youtube"]
+
 [vault]
 path = "~/Documents/JarvisVault"
 

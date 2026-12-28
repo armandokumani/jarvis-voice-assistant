@@ -14,6 +14,10 @@ Closing the window only hides it (Jarvis keeps listening); double-click the tray
 To stop Jarvis completely, right-click the tray icon and choose **Quit**. Launching it again while it runs
 just shows the window.
 
+**Clap twice** to wake it the other way: the dashboard comes up, Jarvis greets you and starts listening.
+To also open your workspace on a double clap, list apps or sites under `[clap] open` in `config.toml`
+(for example `["spotify", "vs code", "youtube"]`).
+
 After "hey jarvis" it stays in the conversation: keep talking without the wake word. It goes back to sleep
 when you say "that's all", "goodbye" or "go to sleep", or after 30 s of silence (`follow_up_seconds`).
 
@@ -78,8 +82,8 @@ More commands (the full list, with phrases you can click, is on the dashboard's 
 Common short commands (volume, mute, media, timers, time, date, screenshot) are matched exactly by
 `src/jarvis/router.py` and never reach the model. For everything else, `src/jarvis/tools/select.py`
 gives the model only the tools that fit the request (about 5 instead of 51), which keeps a 4B model
-accurate and the prompt short. `evals/commands.py` checks 64 spoken commands against the exact tool and
-arguments they should produce; results are in `evals/RESULTS.md` (currently 64/64).
+accurate and the prompt short. `evals/commands.py` checks 70 spoken commands against the exact tool and
+arguments they should produce; results are in `evals/RESULTS.md` (currently 70/70).
 
 ## Safety
 

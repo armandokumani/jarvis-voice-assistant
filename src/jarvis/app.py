@@ -11,6 +11,7 @@ import random
 import re
 import socket
 import threading
+from datetime import datetime
 
 import keyboard
 import numpy as np
@@ -115,10 +116,28 @@ def voice_loop(core: Core):
     core.set_status("idle")
     log.info("ready")
     while True:
-        core.ears.wait_for_wake()
+        how = core.ears.wait_for_wake()
         core.mouth.interrupt()
-        chime()
+        if how == "clap":
+            on_clap(core)
+        else:
+            chime()
         conversation(core)
+
+
+def on_clap(core: Core):
+    """Double clap: bring up the dashboard, greet, and open the [clap] startup apps and sites."""
+    core.show()
+    hour = datetime.now().hour
+    part = "morning" if hour < 12 else "afternoon" if hour < 18 else "evening"
+    opened = []
+    for name in CFG.get("clap", {}).get("open", []):
+        tool = "open_website" if name.lower() in CFG["sites"] or "." in name else "open_app"
+        core.brain.run_tool(tool, {"site" if tool == "open_website" else "name": name})
+        opened.append(name)
+    extra = f" Opening {', '.join(opened)}." if opened else ""
+    core.speak(f"Good {part}, sir. All systems online.{extra}")
+    core.ears.wait_for_wake(stop=lambda: not core.mouth.speaking)  # let it finish, so it doesn't hear itself
 
 
 SINGLE_PORT = 47811  # a second launch connects here and asks the running Jarvis to show its window
@@ -139,6 +158,7 @@ def run(hidden: bool = False):
     core.resting = "idle"
     api = Api(core)
     window = open_window(api, hidden=hidden)
+    core.show = lambda: (window.show(), window.maximize())
 
     def set_muted(on: bool):
         if core.ears:
@@ -153,8 +173,7 @@ def run(hidden: bool = False):
     def show_on_request():
         while True:
             lock.accept()[0].close()
-            window.show()
-            window.maximize()
+            core.show()
 
     threading.Thread(target=show_on_request, daemon=True, name="single-instance").start()
     threading.Thread(target=_guard(voice_loop), args=(core,), daemon=True, name="voice").start()

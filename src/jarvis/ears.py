@@ -58,9 +58,52 @@ def is_interruption(heard: str, saying: str) -> str | None:
     return None
 
 
+class ClapDetector:
+    """Two sharp claps, 0.15 to 0.8 s apart.
+
+    A clap is a 10 ms block that is suddenly much louder than the room, rich in high frequencies,
+    and mostly gone 60 ms later. Speech and music stay loud for longer, so they don't count."""
+
+    BLOCK = RATE // 100  # 10 ms
+
+    def __init__(self):
+        self.floor = 200.0  # loudness of the room (int16 RMS), followed slowly
+        self.prev = 0.0
+        self.t = 0.0  # seconds of audio seen
+        self.candidate: tuple[float, float] | None = None  # (time, loudness) of a sharp onset
+        self.claps: list[float] = []
+
+    def feed(self, frame: np.ndarray) -> bool:
+        """True when this frame completes a double clap."""
+        x = frame.astype(np.float32)
+        for i in range(0, len(x), self.BLOCK):
+            b = x[i:i + self.BLOCK]
+            rms = float(np.sqrt(np.mean(b ** 2)))
+            self.t += len(b) / RATE
+            if self.candidate:
+                t0, peak = self.candidate
+                if self.t - t0 >= 0.06:
+                    self.candidate = None
+                    if rms < peak * 0.3:
+                        log.debug("clap at %.2fs (peak %.0f, room %.0f)", t0, peak, self.floor)
+                        self.claps = [c for c in self.claps if t0 - c <= 0.8] + [t0]
+                        if any(0.15 <= t0 - c <= 0.8 for c in self.claps[:-1]):
+                            self.claps = []
+                            return True
+            elif rms > max(8 * self.floor, 2000) and rms > 5 * self.prev:
+                bright = float(np.sum(np.diff(b) ** 2) / (np.sum(b ** 2) + 1e-9))  # ~2 for white noise, ~0 for a hum
+                if bright > 0.3:
+                    self.candidate = (self.t, rms)
+            if not self.candidate:
+                self.floor = 0.995 * self.floor + 0.005 * min(max(rms, 30.0), 3 * self.floor)
+            self.prev = rms
+        return False
+
+
 class Ears:
     def __init__(self):
         self.threshold = CFG["voice"]["wake_threshold"]
+        self.clap = ClapDetector() if CFG.get("clap", {}).get("enabled", True) else None
         self.wake = WakeModel(wakeword_models=["hey_jarvis"], inference_framework="onnx")
         self.vad = VAD()
         self.stt = WhisperModel(CFG["voice"]["stt_model"], device="cpu", compute_type="int8", cpu_threads=8,
@@ -84,10 +127,12 @@ class Ears:
             self.frames.get_nowait()
 
     def wait_for_wake(self, stop=None) -> str | None:
-        """Block until "hey jarvis" is heard or the hotkey is pressed ("wake" / "hotkey").
-        With `stop`, give up and return None as soon as stop() is true (used while Jarvis is talking)."""
+        """Block until "hey jarvis", a double clap or the hotkey ("wake" / "clap" / "hotkey").
+        With `stop`, give up and return None as soon as stop() is true (used while Jarvis is talking;
+        claps are ignored then)."""
         self.wake.reset()
         self._drain()
+        clap = self.clap if stop is None else None
         while True:
             if self.hotkey.is_set():
                 self.hotkey.clear()
@@ -104,6 +149,9 @@ class Ears:
             if score >= self.threshold:
                 log.info("wake word, score %.2f", score)
                 return "wake"
+            if clap and clap.feed(frame):
+                log.info("double clap")
+                return "clap"
 
     def listen_while_speaking(self, mouth) -> str | list[np.ndarray] | None:
         """While Jarvis talks, watch for an interruption.

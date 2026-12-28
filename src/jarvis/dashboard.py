@@ -89,6 +89,7 @@ class Core:
         self.convo: deque[dict] = deque(maxlen=60)
         self.ears = self.mouth = self.brain = None
         self.on_status = lambda s: None
+        self.show = lambda: None  # brings the window up; set once the window exists
         self.brain_lock = threading.Lock()
         self.started = time.time()
         self.last_signal = time.time()
@@ -147,7 +148,6 @@ class Api:
         return {
             **self._slow,
             "convo": list(c.convo),
-            "cpu": psutil.cpu_percent(None),
             "ram": psutil.virtual_memory().percent,
             "battery": {"percent": round(bat.percent), "plugged": bat.power_plugged} if bat else None,
             "uptime": int(time.time() - c.started),
@@ -191,6 +191,8 @@ class Api:
         tick = 0
         while True:
             try:
+                # Sampled here: psutil keeps the previous sample per thread, and each page call runs on a new thread.
+                self._slow["cpu"] = psutil.cpu_percent(None)
                 self._slow.update(self._files())
                 if tick % 3 == 0:
                     self._slow.update(self._machine())
