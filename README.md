@@ -7,6 +7,28 @@ Ollama model (`qwen3:4b-instruct`) as the brain, and Kokoro for the British voic
 live in an Obsidian vault as plain markdown. Hard questions can go to Claude Code (`claude -p`) on the
 existing subscription. Jarvis never uses the paid API and refuses to run Claude if `ANTHROPIC_API_KEY` is set.
 
+![Jarvis dashboard: diagnostics, voice core, today's agenda and recent actions](docs/dashboard.png)
+
+*The dashboard, shown with sample data.*
+
+## Status: work in progress
+
+Jarvis is a personal project that I use every day and keep building. It is not finished: the v1 below works
+(117 tests and a 70-command precision eval pass), and there is a lot more I want to add.
+
+Planned next:
+
+- **Search my notes**: summarize and search the whole Obsidian vault with local embeddings
+  (`nomic-embed-text` + sqlite-vec), and an automatic end-of-day log.
+- **Developer helper**: run scripts and tests by voice and read back pass or fail; watch a long run and
+  say when it ends.
+- **Study mode**: quizzes from my notes and short explanations of a concept.
+- **Smarter routing**: the local model hands hard requests to Claude by itself, without being told to "ask Claude".
+- **Screen awareness**: "what's on my screen" with a small local vision model, and a floating overlay with
+  the transcript and the current action.
+- **Greek**: understand and answer in Greek as well as English.
+- **Easier setup**: an installer, so it runs on another Windows laptop without the manual steps below.
+
 ## Run it
 
 Double-click the **Jarvis** shortcut on the desktop. The dashboard opens and Jarvis listens for "hey jarvis".
@@ -106,3 +128,7 @@ action. There are no destructive tools (like deleting files) in v1. Every tool c
 ```powershell
 uv run pytest
 ```
+
+## Credits
+
+Dashboard fonts: Rajdhani and Share Tech Mono, both under the SIL Open Font License (`src/jarvis/ui/fonts/OFL-*.txt`).
